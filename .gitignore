@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Snapshot Wisconsin data - never commit
+data/
+*.tar
+*.tar.gz
+*.pth
+*.pt
