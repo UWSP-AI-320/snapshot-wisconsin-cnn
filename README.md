@@ -346,20 +346,18 @@ Raw archives are also excluded from version control.
 
 ## Data Download and Preparation
 
-Detailed data-download, extraction, and preprocessing instructions will be added after the dataset metadata and directory structure have been inspected.
+1. Download `snapshot_wisconsin_images.tar` (14.31 GB) from the University of Minnesota repository linked in the project brief. `meta_data.tar.gz` is optional: it is only needed to group by camera site.
+2. Extract the tar. The images are in one folder per class, for example:
 
-The preprocessing pipeline will eventually document how to:
+```text
+snapshot_wisconsin/all/DEER/2007873_0.jpeg
+```
 
-1. Download the Snapshot Wisconsin images and metadata.
-2. Extract the source data.
-3. Inspect species frequencies.
-4. Select the working classes.
-5. Create the working image subset.
-6. Resize images to 128 × 128.
-7. Generate the grouped split.
-8. Generate the random split.
-9. Verify that no groups leak between grouped splits.
-10. Generate the day/night tags.
+The folder name is the label. The file name is `<capture_id>_<frame>`; almost every capture has 3 frames. The published folder holds 497,160 images in 42 class folders.
+
+3. Run the data-preparation commands under [Data Preparation](#data-preparation). They select the classes, resize to 128 × 128, tag day/night, build both splits, and check for leakage.
+
+See [docs/pipeline.md](docs/pipeline.md) for the design choices behind each step.
 
 ---
 
@@ -553,17 +551,43 @@ python -m pip install -r requirements.txt
 
 # Data Preparation
 
-> Note: These commands represent the planned project interface. They will become executable as the corresponding scripts are implemented.
-
 ## Prepare the Dataset
 
-Prepare the working Snapshot Wisconsin dataset:
+Check the class counts first (writes nothing):
 
 ```powershell
-python scripts/prepare_data.py
+python scripts/prepare_data.py --source "C:/path/to/snapshot_wisconsin/all" --dry-run
 ```
 
-This script will be responsible for preparing the working subset and resized images.
+Build the working subset:
+
+```powershell
+python scripts/prepare_data.py --source "C:/path/to/snapshot_wisconsin/all"
+```
+
+This keeps 7 common species, `blank` and 7 uncommon species (lists at the top of the script), caps each common class at 5,000 images by sampling whole capture events, and resizes everything once to 128 × 128. It writes:
+
+```text
+data/processed/images_128.npy    51,377 images, uint8, about 2.5 GB
+data/processed/index.csv         one row per image
+configs/classes.json             the class list every script uses
+```
+
+The sampling seed is fixed, so the output is identical on every machine.
+
+---
+
+## Tag Day and Night
+
+```powershell
+python scripts/tag_day_night.py
+```
+
+Adds `is_night` to `index.csv` and writes 100 frames for the by-eye check to `results/daynight_check.csv` and `figures/daynight_check.png`. Fill in the `human_tag` column, then report the error rate:
+
+```powershell
+python scripts/tag_day_night.py --score-check
+```
 
 ---
 
@@ -575,10 +599,10 @@ Create the grouped and random train/validation/test splits:
 python scripts/make_splits.py
 ```
 
-Generated split definitions will be stored under:
+Generated split definitions are stored under `splits/` and committed to the repository. The grouped split groups by capture event. To group by camera site instead, pass a CSV with `capture_id,site_id` columns:
 
-```text
-splits/
+```powershell
+python scripts/make_splits.py --sites data/metadata/capture_sites.csv
 ```
 
 ---
@@ -591,7 +615,29 @@ Verify that no group occurs in more than one grouped split:
 python scripts/check_leakage.py
 ```
 
-The grouped split must pass this check before model results are considered valid.
+The grouped split must pass this check before model results are considered valid. The script exits with an error code if any group or capture appears in two splits.
+
+---
+
+## Smoke Test
+
+Train B0 for one epoch and plot the loss curve (`figures/b0_smoke_loss.png`). Smoke runs write to `results/smoke/` and never use the test set:
+
+```powershell
+python scripts/smoke_test.py
+```
+
+For a quick check on a CPU, limit the number of batches:
+
+```powershell
+python scripts/smoke_test.py --max-batches 40
+```
+
+---
+
+## Training on a GPU
+
+`requirements.txt` installs CPU PyTorch. See [docs/pipeline.md](docs/pipeline.md#local-gpu) for setting up a separate environment with CUDA PyTorch. Runs resume automatically from `checkpoints/` if they are interrupted.
 
 ---
 
@@ -691,11 +737,7 @@ B0 provides the 128 x 128 reference result.
 python scripts/run_a4.py --augmentation none --seed 42
 ```
 
-### Standard Augmentation
-
-```powershell
-python scripts/run_a4.py --augmentation standard --seed 42
-```
+Standard augmentation is the B0 setting, so B0 provides that reference result.
 
 ### Standard Augmentation with Random Grayscale
 
@@ -797,9 +839,11 @@ python -m pip install -r requirements.txt
 After obtaining the dataset:
 
 ```powershell
-python scripts/prepare_data.py
+python scripts/prepare_data.py --source "C:/path/to/snapshot_wisconsin/all"
+python scripts/tag_day_night.py
 python scripts/make_splits.py
 python scripts/check_leakage.py
+python scripts/smoke_test.py
 ```
 
 Run the baseline:
@@ -939,18 +983,21 @@ Current work includes:
 - [x] Core Python dependencies installed
 - [x] Project directory structure created
 - [x] Dataset and model-weight exclusions configured
-- [ ] Snapshot Wisconsin data downloaded
-- [ ] Metadata inspected
-- [ ] Working classes selected
-- [ ] Images resized
-- [ ] Grouped split created
-- [ ] Random split created
-- [ ] Leakage check implemented
-- [ ] Day/night tagging implemented
-- [ ] Dataset/DataLoader implemented
-- [ ] B0 implemented
-- [ ] Shared metrics module implemented
-- [ ] B0 smoke test completed
+- [x] Snapshot Wisconsin images downloaded
+- [ ] Metadata (`meta_data.tar.gz`) downloaded and inspected for site IDs
+- [x] Working classes selected
+- [x] Images resized
+- [x] Grouped split created (by capture event)
+- [x] Random split created
+- [x] Leakage check implemented
+- [x] Day/night tagging implemented
+- [ ] Day/night tags checked by eye on 100 frames
+- [x] Dataset/DataLoader implemented
+- [x] B0 implemented
+- [x] Shared metrics module implemented
+- [x] B0 smoke test completed
+- [ ] B0 runs recorded from a committed version of the code
+- [ ] Label-audit sample, evaluation and figure scripts implemented
 - [ ] Ablation experiments completed
 - [ ] Final evaluation completed
 

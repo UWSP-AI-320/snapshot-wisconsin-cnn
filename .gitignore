@@ -225,3 +225,8 @@ data/
 *.tar.gz
 *.pth
 *.pt
+
+# Training outputs that stay local
+checkpoints/
+results/smoke/
+.venv-*/

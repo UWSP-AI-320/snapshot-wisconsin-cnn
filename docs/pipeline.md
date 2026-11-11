@@ -1,0 +1,82 @@
+# Pipeline design
+
+How the code in `src/` and `scripts/` fits together, and why it is built this
+way. The README has the commands; this file has the reasoning.
+
+## Status
+
+- Working and tested: `prepare_data.py`, `tag_day_night.py`, `make_splits.py`,
+  `check_leakage.py`, `src/data.py`, `src/models.py`, `src/metrics.py`,
+  `src/train.py`, `smoke_test.py`, and the experiment scripts
+  (`run_b0.py`, `run_a1.py` … `run_a5.py`).
+- Still stubs (raise `NotImplementedError`): `make_audit_sample.py`,
+  `evaluate.py`, `generate_figures.py`.
+
+## Data flow
+
+```text
+prepare_data   -> data/processed/images_128.npy + index.csv, configs/classes.json
+tag_day_night  -> adds is_night to index.csv; results/daynight_check.csv for the eye check
+make_splits    -> splits/grouped.csv, splits/random.csv
+check_leakage  -> must pass before any training
+run_b0 / run_a1..a5 -> results/runs.csv, results/predictions/, results/history/
+evaluate       -> summary tables (stub)
+generate_figures -> figures/ (stub)
+```
+
+## Design decisions
+
+1. **One config, one change per ablation.** `src/config.py` holds a frozen
+   `Config` dataclass whose defaults are B0. Ablations call
+   `ablation(field=value)`, so it is visible that exactly one thing changed.
+2. **One training engine.** `src/train.run_experiment(cfg)` is the only place
+   that trains. It early-stops on validation macro-F1 (patience 5), evaluates
+   the test set once with the best checkpoint, and writes a row to
+   `results/runs.csv`. It checkpoints every epoch and resumes after a crash.
+3. **Save predictions, analyse later.** Each run writes per-image test
+   predictions to `results/predictions/`, joined with `is_night` and
+   `is_common`. RQ2, the confusion matrix and the error gallery need no retraining.
+4. **One metrics module.** `src/metrics.py` is the only place metrics are
+   computed. Subset macro-F1 (e.g. night only) averages over the classes
+   present in that subset.
+5. **In-memory data.** Images are stored once as a uint8 `.npy` array, opened
+   with memory mapping inside each DataLoader worker.
+6. **Fixed seeds, separate roles.** `SUBSET_SEED`, `SPLIT_SEED` and
+   `AUDIT_SEED` are 0. Training seeds are 42/43/44 (B0) and 42/43
+   (ablations). Changing a training seed never changes the data split.
+   `num_workers` (default 4) changes the augmentation stream, so keep it the
+   same for every reported run.
+7. **Smoke runs are separate.** Runs with `max_batches` set write to
+   `results/smoke/` and never touch the test set.
+
+## Choices to state in the paper
+
+- Classes: 7 common species + `blank` + 7 uncommon species (see
+  `configs/classes.json` and the lists in `scripts/prepare_data.py`).
+- Common classes capped at 5,000 images by sampling whole capture events.
+- Grouped split groups by **capture event**: the published image folder has no
+  site IDs. With the metadata, run `make_splits.py --sites <capture_id,site_id csv>`.
+- Day/night: a frame is "night" when its colour channels are identical
+  (IR mode). IR mode is also used at dawn/dusk, so "night" means "IR frame".
+- 6-block models cap channels at 256: 32, 64, 128, 256, 256, 256.
+- A2 residual blocks use a 1x1 conv + BN shortcut where channels change.
+- Early-stopping patience is 5 epochs.
+
+## Local GPU
+
+The project `requirements.txt` installs CPU PyTorch. To train on an NVIDIA
+GPU, create a separate environment and install the CUDA build of the same
+versions first:
+
+```bash
+python -m venv .venv-gpu
+.venv-gpu/Scripts/python -m pip install torch==2.15.0+cu132 torchvision==0.29.2+cu132 --index-url https://download.pytorch.org/whl/cu132
+.venv-gpu/Scripts/python -m pip install -r requirements.txt
+```
+
+Measured on an RTX 4050 Laptop GPU: a B0 run (30 epochs) takes ~18 minutes.
+CPU-side augmentation, not the GPU, is the bottleneck.
+
+## Open questions
+
+- Grouping by camera site needs `meta_data.tar.gz` from the UMN repository.

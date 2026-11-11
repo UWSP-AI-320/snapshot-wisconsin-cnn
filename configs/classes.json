@@ -1,0 +1,41 @@
+{
+  "classes": [
+    "DEER",
+    "SQUIRRELSANDCHIPMUNKS",
+    "RACCOON",
+    "TURKEY",
+    "COTTONTAIL",
+    "COYOTE",
+    "ELK",
+    "blank",
+    "BEAR",
+    "SNOWSHOEHARE",
+    "FOXRED",
+    "OPOSSUM",
+    "PORCUPINE",
+    "FOXGRAY",
+    "BOBCAT"
+  ],
+  "common": [
+    "DEER",
+    "SQUIRRELSANDCHIPMUNKS",
+    "RACCOON",
+    "TURKEY",
+    "COTTONTAIL",
+    "COYOTE",
+    "ELK",
+    "blank"
+  ],
+  "uncommon": [
+    "BEAR",
+    "SNOWSHOEHARE",
+    "FOXRED",
+    "OPOSSUM",
+    "PORCUPINE",
+    "FOXGRAY",
+    "BOBCAT"
+  ],
+  "cap": 5000,
+  "size": 128,
+  "seed": 0
+}
