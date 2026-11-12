@@ -1,0 +1,7 @@
+timestamp,run_name,experiment,setting,split,seed,resolution,augmentation,blocks,residual,base_channels,dropout,class_weighted,lr,weight_decay,batch_size,max_epochs,patience,num_workers,max_batches,best_epoch,epochs_run,val_macro_f1,test_macro_f1,test_accuracy,runtime_sec,n_params,device,git_commit
+2026-11-11T17:48:04,B0_baseline_grouped_s42,B0,baseline,grouped,42,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,27,30,0.58855,0.59657,0.65317,1067.6,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
+2026-11-11T18:05:53,B0_baseline_grouped_s43,B0,baseline,grouped,43,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,26,30,0.58911,0.58159,0.63512,1042.7,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
+2026-11-11T18:23:29,B0_baseline_grouped_s44,B0,baseline,grouped,44,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,30,30,0.56948,0.57639,0.63876,1026.7,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
+2026-11-11T18:41:58,B0_baseline_random_s42,B0,baseline,random,42,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,29,30,0.6446,0.63692,0.70166,1060.5,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
+2026-11-11T19:00:01,B0_baseline_random_s43,B0,baseline,random,43,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,28,30,0.66597,0.65011,0.70854,1058.7,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
+2026-11-11T19:17:31,B0_baseline_random_s44,B0,baseline,random,44,128,standard,4,False,32,0.3,False,0.001,0.0001,128,30,5,4,,29,30,0.64475,0.63133,0.69621,1025.2,1177071,NVIDIA GeForce RTX 4050 Laptop GPU,cb6c141
