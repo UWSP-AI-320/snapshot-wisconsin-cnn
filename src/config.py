@@ -46,7 +46,7 @@ class Config:
     weight_decay: float = 1e-4
     batch_size: int = 128
     max_epochs: int = 30
-    patience: int = 5             # early stopping on val macro-F1
+    patience: int = 10            # early stopping on val macro-F1 (5 cut runs short; see docs/pipeline.md)
     # Keep the same for every reported run: the number of workers changes the
     # random augmentation stream, so it is part of what makes a run reproducible.
     num_workers: int = 4
