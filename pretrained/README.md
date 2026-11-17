@@ -59,6 +59,36 @@ Files: `results/pretrained/summary_{round0,round1_single,round1_single_tta,round
 with matching `per_class_*.csv` and `predictions_test_*.csv` for the
 best-on-validation method of each.
 
+### Round 2: where the remaining errors come from
+
+Before changing the model again, the round 1 errors (six-model ensemble)
+were broken down, and `label_check.py` drew contact sheets of the most
+common confusions (`figures/pretrained/label_check_*.png`, not committed
+because they are 6.7 MB; regenerate them with the script).
+
+- **Blank predicted as an animal (159 frames) is not a detector problem.**
+  Only 15 of them come from triggers where the detector fired at >= 0.15.
+  The rest are triggers with no detection, where the whole-frame model
+  guesses an animal, usually squirrel (66). The sheets show these frames are
+  really empty, often washed-out white. The whole-frame model has learned
+  "empty-looking frame -> squirrel" because many squirrel triggers have no
+  visible squirrel in their frames. A blank class for the crop model
+  would fix at most about 15 errors, so it was not built.
+- **Snowshoe hare vs cottontail** errors are almost all night infrared
+  frames with an animal 10 to 30 px wide. At 329 px there is little left to
+  separate them.
+- **Gray fox vs coyote** errors are also mostly night infrared. A few could be
+  mislabels, but that needs a human to check against the original images.
+- **Dates are not available.** The images have no EXIF and the dataset
+  folder has no metadata file, so the planned date input (hares are white in
+  winter) can't be built without downloading the full Snapshot Wisconsin
+  metadata.
+
+So the label check found no large block of wrong labels to fix. The errors
+are mostly hard cases at this resolution. The levers left are more
+information (date metadata, original-resolution images) or a backbone
+pretrained on camera-trap images, not more tuning of this one.
+
 ### Notes on round 0
 
 - Pretraining is the big step: the whole-frame ConvNeXt alone takes
@@ -83,6 +113,7 @@ train_classifier.py ConvNeXt-Tiny, --mode crop|full  -> outputs/probs_{tag}.npz,
 evaluate.py         detector + classifiers, per frame and per trigger
                                                      -> results/pretrained/summary_{name}.csv, per_class_{name}.csv,
                                                         predictions_test_{name}.csv
+label_check.py      contact sheets of the top confusions -> figures/pretrained/label_check_*.png
 ```
 
 A run's tag is `{mode}_s{seed}_{size}_e{epochs}`, e.g. `full_s42_288_e15`.
