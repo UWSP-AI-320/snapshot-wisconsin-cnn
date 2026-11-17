@@ -11,8 +11,10 @@ and `src/metrics.py`, so every number is on the same 7,704 test images as B0.
 
 ## Results
 
-Grouped-split test set (7,704 images, the same images as B0), one seed per
-classifier. Threshold and tau were chosen on validation.
+Grouped-split test set (7,704 images, the same images as B0). Threshold,
+tau and blend weight were chosen on validation.
+
+### Round 0: one seed per classifier (224 px, 10 epochs)
 
 | Method | Macro-F1 | Accuracy | Common recall | Uncommon recall |
 | --- | --- | --- | --- | --- |
@@ -21,7 +23,43 @@ classifier. Threshold and tau were chosen on validation.
 | Whole frame, per trigger | 0.800 | 0.834 | 0.868 | 0.722 |
 | Detector + crop, per frame | 0.695 | 0.685 | 0.695 | 0.580 |
 | Detector + crop, per trigger | 0.776 | 0.775 | 0.786 | 0.710 |
-| **Hybrid, per trigger** (thr 0.5, tau 0.75) | **0.818** | **0.849** | **0.875** | **0.789** |
+| Hybrid, per trigger (thr 0.5, tau 0.75) | 0.818 | 0.849 | 0.875 | 0.789 |
+| **Blend, per trigger** (thr 0.15, tau 0, w 0.5) | **0.832** | **0.862** | **0.901** | **0.759** |
+
+### Round 1: longer training, 288 px whole frame, flips, seeds
+
+Crop models at 224 px and whole-frame models at 288 px, 15 epochs each,
+seeds 42 and 43. The whole-frame model at 288 px needs batch size 32; at 64
+it overflows the 6 GB GPU, which on Windows spills into system RAM and
+crawls instead of failing.
+
+| Blend, per trigger | Val macro-F1 | Test macro-F1 | Accuracy | Common recall | Uncommon recall |
+| --- | --- | --- | --- | --- | --- |
+| Round 0 (1 seed each) | 0.846 | 0.832 | 0.862 | 0.901 | 0.759 |
+| Round 1, 1 seed each | 0.849 | 0.824 | 0.855 | 0.891 | 0.767 |
+| Round 1, 1 seed each + flip TTA | 0.845 | 0.831 | 0.861 | 0.901 | 0.765 |
+| Round 1, 2 seeds each + flip TTA | 0.857 | 0.830 | 0.859 | 0.898 | 0.764 |
+| Round 0 + round 1, 3 runs each (no TTA) | 0.854 | 0.832 | 0.864 | 0.900 | 0.768 |
+
+**Round 1 did not raise test macro-F1.** Validation went up by about 0.01,
+but test stayed at 0.83, within seed-to-seed noise (two crop seeds differ by
+0.009 on val).
+
+- 288 px does not help the whole-frame model (val 0.785 against 0.792 at
+  224 px). The source images are 329 px, so upscaling adds no detail.
+- Five more epochs barely move the crop model (val 0.884 / 0.875 against
+  0.879).
+- Flip TTA and seed averaging each add about 0.01 to a single method, but
+  the blend already averages two models and gains little more.
+- The remaining errors are confusions the data can't easily resolve at this
+  resolution (cottontail vs snowshoe hare, gray fox vs coyote, blank vs
+  small squirrel). Gray fox is still the weakest class (F1 0.49).
+
+Files: `results/pretrained/summary_{round0,round1_single,round1_single_tta,round1,round1_all}.csv`,
+with matching `per_class_*.csv` and `predictions_test_*.csv` for the
+best-on-validation method of each.
+
+### Notes on round 0
 
 - Pretraining is the big step: the whole-frame ConvNeXt alone takes
   macro-F1 from 0.585 to 0.777.
@@ -33,18 +71,21 @@ classifier. Threshold and tau were chosen on validation.
   whole-frame model.
 - Rare species gain the most: uncommon recall goes from 0.42 to 0.79, and
   bobcat F1 from 0.19 to 0.73. Gray fox is still the hardest class (F1 0.51).
-
-See `results/pretrained/summary.csv` and `per_class.csv`.
+- Blending crop and whole-frame probabilities on detected triggers beats
+  using the crop model alone (0.832 against 0.818).
 
 ## Pipeline
 
 ```text
 detect.py           MegaDetector v5a on every image  -> outputs/detections.json
 make_crops.py       top animal box per image         -> outputs/boxes.csv, figures/pretrained/crop_samples.png
-train_classifier.py ConvNeXt-Tiny, --mode crop|full  -> outputs/probs_{mode}.npz, results/pretrained/history_{mode}.csv
+train_classifier.py ConvNeXt-Tiny, --mode crop|full  -> outputs/probs_{tag}.npz, results/pretrained/history_{tag}.csv
 evaluate.py         detector + classifiers, per frame and per trigger
-                                                     -> results/pretrained/summary.csv, per_class.csv, predictions_test.csv
+                                                     -> results/pretrained/summary_{name}.csv, per_class_{name}.csv,
+                                                        predictions_test_{name}.csv
 ```
+
+A run's tag is `{mode}_s{seed}_{size}_e{epochs}`, e.g. `full_s42_288_e15`.
 
 - **Crop mode** trains a species classifier on detector crops. Frames whose
   trigger is labelled with an animal but where the detector finds nothing
@@ -55,8 +96,12 @@ evaluate.py         detector + classifiers, per frame and per trigger
 - **Trigger level**: probabilities are averaged over the frames of a trigger
   and the trigger's prediction is given to each of its frames, so scores are
   still per image and comparable with B0.
-- The detector threshold and the logit-adjustment strength are chosen on the
-  validation split; the test split is scored once.
+- **Blend**: like the hybrid, but detected triggers use
+  w × crop + (1 − w) × whole-frame probabilities.
+- The detector threshold, the logit-adjustment strength and the blend weight
+  are chosen on the validation split; the test split is scored once per
+  method. Several runs passed to `evaluate.py` are averaged; `--tta` also
+  averages each run with its prediction on the flipped image.
 
 ## Setup
 
@@ -76,20 +121,26 @@ project's `prepare_data.py` and `tag_day_night.py` first).
 ```bash
 .venv-pre/Scripts/python pretrained/detect.py
 .venv-pre/Scripts/python pretrained/make_crops.py
-.venv-pre/Scripts/python pretrained/train_classifier.py --mode crop
-.venv-pre/Scripts/python pretrained/train_classifier.py --mode full
-.venv-pre/Scripts/python pretrained/evaluate.py
+.venv-pre/Scripts/python pretrained/train_classifier.py --mode crop --epochs 15 --seed 42
+.venv-pre/Scripts/python pretrained/train_classifier.py --mode full --size 288 --batch-size 32 --epochs 15 --seed 42
+.venv-pre/Scripts/python pretrained/evaluate.py --name round1 --tta --full full_s42_288_e15 --crop crop_s42_224_e15
 ```
 
+The round 0 runs (`*_s42_224_e10`) were trained before flipped predictions
+were saved, so they can't be used with `--tta`.
+
 Measured on an RTX 4050 Laptop GPU: detection ~2.5 h (5.7 images/s at
-MegaDetector's default 1280 px); crop classifier ~20 min; whole-frame
-classifier ~30 min (10 epochs each).
+MegaDetector's default 1280 px). Per epoch: crop classifier ~110 s;
+whole frame ~180 s at 224 px and ~295 s at 288 px (batch 32).
 
 ## Caveats
 
 - The published images are 329 x 329 px, so small or distant animals are only
   a few dozen pixels wide even before cropping.
-- One training seed per classifier.
+- At most 2 to 3 runs per classifier; differences under about 0.01 macro-F1
+  are within seed noise.
+- Several evaluation variants were scored on test. Compare them by their
+  validation scores; picking the best one by test score would overstate it.
 - Labels are per trigger, so some frames are labelled with an animal that is
   not visible in them. Trigger-level prediction handles this; frame-level
   scores are penalised by it (for B0 too).

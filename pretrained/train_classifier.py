@@ -10,10 +10,14 @@ Two modes, same model and recipe:
 Recipe: 1 epoch head-only (lr 1e-3), then all layers with AdamW lr 1e-4,
 weight decay 0.05, cosine decay, label smoothing 0.1, AMP. The checkpoint
 with the best validation macro-F1 is kept. Afterwards it writes softmax
-probabilities for every val and test image (crop mode: every image with any
-box) to pretrained/outputs/probs_{mode}.npz for evaluate.py.
+probabilities, plain and for the horizontally flipped image (test-time
+augmentation), for every val and test image (crop mode: every image with any
+box) to pretrained/outputs/probs_{tag}.npz for evaluate.py.
 
-Usage: python pretrained/train_classifier.py --mode crop [--epochs 10] [--max-batches 5]
+The tag defaults to {mode}_s{seed}_{size}_e{epochs}, e.g. full_s42_288_e15.
+
+Usage: python pretrained/train_classifier.py --mode full [--size 288] [--epochs 15] [--seed 43]
+       python pretrained/train_classifier.py --mode crop --max-batches 5   # smoke test
 """
 
 import argparse
@@ -35,7 +39,6 @@ from src import metrics
 from src.utils import set_seed
 
 MODEL = "convnext_tiny.in12k_ft_in1k"
-SIZE = 224
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 TRAIN_CONF = 0.2
 
@@ -43,14 +46,14 @@ TRAIN_CONF = 0.2
 class FrameDataset(Dataset):
     """Reads source JPEGs; in crop mode cuts the (optionally jittered) box."""
 
-    def __init__(self, df, source, mode, train):
+    def __init__(self, df, source, mode, train, size):
         self.files = df["file"].tolist()
         self.labels = df["class_idx"].to_numpy()
         self.boxes = df[["x", "y", "w", "h"]].to_numpy(dtype=float) if mode == "crop" else None
         self.source, self.mode, self.train = source, mode, train
-        aug = [v2.RandomResizedCrop(SIZE, scale=(0.75, 1.0), ratio=(0.85, 1.15), antialias=True),
+        aug = [v2.RandomResizedCrop(size, scale=(0.75, 1.0), ratio=(0.85, 1.15), antialias=True),
                v2.RandomHorizontalFlip(), v2.ColorJitter(0.2, 0.2, 0.2)] if train else \
-              [v2.Resize((SIZE, SIZE), antialias=True)]
+              [v2.Resize((size, size), antialias=True)]
         self.tf = v2.Compose([v2.ToImage(), *aug, v2.ToDtype(torch.float32, scale=True),
                               v2.Normalize(MEAN, STD)])
 
@@ -72,20 +75,23 @@ class FrameDataset(Dataset):
 
 
 def make_loader(df, args, train):
-    ds = FrameDataset(df, args.source, args.mode, train)
+    ds = FrameDataset(df, args.source, args.mode, train, args.size)
     return DataLoader(ds, batch_size=args.batch_size, shuffle=train, num_workers=args.workers,
                       pin_memory=True, persistent_workers=args.workers > 0, drop_last=train)
 
 
 @torch.no_grad()
-def predict_probs(model, loader, device, blank_idx, mode, max_batches=None):
+def predict_probs(model, loader, device, blank_idx, mode, max_batches=None, flip=False):
     model.eval()
     out = []
     for b, (x, _, _) in enumerate(loader):
         if max_batches and b >= max_batches:
             break
+        x = x.to(device, non_blocking=True)
+        if flip:
+            x = x.flip(-1)
         with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
-            logits = model(x.to(device, non_blocking=True)).float()
+            logits = model(x).float()
         if mode == "crop":
             logits[:, blank_idx] = -torch.inf
         out.append(torch.softmax(logits, 1).cpu())
@@ -100,8 +106,11 @@ def main() -> None:
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--source", default=str(DEFAULT_SOURCE))
+    p.add_argument("--size", type=int, default=224, help="input size in pixels")
+    p.add_argument("--tag", default=None, help="name for outputs (default from the settings)")
     p.add_argument("--max-batches", type=int, default=None, help="smoke test only")
     args = p.parse_args()
+    tag = args.tag or f"{args.mode}_s{args.seed}_{args.size}_e{args.epochs}"
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -115,7 +124,7 @@ def main() -> None:
     else:
         fit = df
     train_df, val_df = fit[fit.split == "train"], fit[fit.split == "val"]
-    print(f"{args.mode}: train {len(train_df):,} val {len(val_df):,} frames on {device}")
+    print(f"{tag}: train {len(train_df):,} val {len(val_df):,} frames at {args.size}px on {device}")
 
     model = timm.create_model(MODEL, pretrained=True, num_classes=len(classes),
                               drop_path_rate=0.1).to(device)
@@ -128,7 +137,7 @@ def main() -> None:
     body = [q for q in model.parameters() if id(q) not in head_ids]
     steps = args.max_batches or len(train_loader)
 
-    ckpt_dir = CHECKPOINT_DIR / args.mode
+    ckpt_dir = CHECKPOINT_DIR / tag
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     best_f1, history = -1.0, []
     smoke = args.max_batches is not None
@@ -176,17 +185,20 @@ def main() -> None:
         print("smoke run done (no probabilities written)")
         return
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(history).to_csv(RESULTS_DIR / f"history_{args.mode}.csv", index=False)
+    pd.DataFrame(history).to_csv(RESULTS_DIR / f"history_{tag}.csv", index=False)
 
     # Probabilities for every val/test image the evaluation might need.
     model.load_state_dict(torch.load(ckpt_dir / "best.pt", map_location=device, weights_only=True))
     score = df[df.split.isin(["val", "test"])]
     if args.mode == "crop":
         score = score[score.md_conf > 0]
-    probs = predict_probs(model, make_loader(score, args, False), device, blank_idx, args.mode)
+    loader = make_loader(score, args, False)
+    probs = predict_probs(model, loader, device, blank_idx, args.mode)
+    probs_flip = predict_probs(model, loader, device, blank_idx, args.mode, flip=True)
     prior = np.bincount(train_df["class_idx"], minlength=len(classes)) / len(train_df)
-    np.savez_compressed(OUT_DIR / f"probs_{args.mode}.npz", image_id=score["image_id"].to_numpy(),
-                        probs=probs.astype(np.float32), train_prior=prior)
+    np.savez_compressed(OUT_DIR / f"probs_{tag}.npz", image_id=score["image_id"].to_numpy(),
+                        probs=probs.astype(np.float32), probs_flip=probs_flip.astype(np.float32),
+                        train_prior=prior)
     print(f"best val macro-F1 {best_f1:.4f} | wrote probs for {len(score):,} val/test images")
 
 
