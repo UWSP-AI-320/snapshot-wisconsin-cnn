@@ -89,6 +89,44 @@ are mostly hard cases at this resolution. The levers left are more
 information (date metadata, original-resolution images) or a backbone
 pretrained on camera-trap images, not more tuning of this one.
 
+### Round 3: a camera-trap backbone (SpeciesNet)
+
+Google's SpeciesNet crop classifier (v4.0.3a, EfficientNetV2-M trained on
+millions of camera-trap images, 2,498 labels) replaces or joins the
+ConvNeXt crop model. Each of our species is mapped to SpeciesNet's labels
+for its genus (squirrel and porcupine: the family), and its probabilities
+are summed. `speciesnet_zeroshot.py` scores it untrained.
+`finetune_speciesnet.py` fine-tunes all of it through that mapping, with
+no new head: 320 px, batch 16, 8 epochs, about 22 min per epoch.
+
+Test crop accuracy on detected animals (flip TTA):
+
+| Crop model | All | Snowshoe hare | Gray fox | Porcupine | Bobcat |
+| --- | --- | --- | --- | --- | --- |
+| SpeciesNet, zero-shot | 0.795 | 0.29 | 0.25 | 0.10 | 0.61 |
+| SpeciesNet, fine-tuned | 0.910 | 0.69 | 0.41 | 0.92 | 0.84 |
+| ConvNeXt-Tiny (ImageNet), fine-tuned | 0.911 | 0.72 | 0.41 | 0.88 | 0.79 |
+
+Blend, per trigger, with both 288 px whole-frame models and flip TTA:
+
+| Crop runs | Val macro-F1 | Test macro-F1 |
+| --- | --- | --- |
+| ConvNeXt x2 (round 1) | 0.857 | 0.830 |
+| SpeciesNet fine-tuned | 0.858 | 0.834 |
+| SpeciesNet zero-shot + ConvNeXt x2 | 0.859 | 0.840 |
+| SpeciesNet fine-tuned + ConvNeXt x2 | 0.862 | 0.836 |
+| SpeciesNet fine-tuned + zero-shot + ConvNeXt x2 | 0.863 | 0.834 |
+
+**Camera-trap pretraining doesn't break the 0.83 to 0.84 ceiling.**
+Fine-tuned, SpeciesNet ends up where ImageNet ConvNeXt does, and gray fox
+is stuck at 0.41 for both. Its zero-shot errors differ from ConvNeXt's,
+so adding it to the ensemble helps a little (about +0.005 to 0.01, within
+noise). Every route tried in rounds 1 to 3 now lands at the same place,
+which points at the data (329 px images, per-trigger labels, empty frames in
+animal triggers) rather than the model. Beyond this, the gains would have to
+come from the original full-resolution images or from metadata such as
+dates and locations.
+
 ### Notes on round 0
 
 - Pretraining is the big step: the whole-frame ConvNeXt alone takes
@@ -114,6 +152,8 @@ evaluate.py         detector + classifiers, per frame and per trigger
                                                      -> results/pretrained/summary_{name}.csv, per_class_{name}.csv,
                                                         predictions_test_{name}.csv
 label_check.py      contact sheets of the top confusions -> figures/pretrained/label_check_*.png
+speciesnet_zeroshot.py  SpeciesNet, untrained, as a crop run  -> outputs/probs_speciesnet_zs.npz
+finetune_speciesnet.py  SpeciesNet fine-tuned on our crops    -> outputs/probs_sn_s{seed}_{size}_e{epochs}.npz
 ```
 
 A run's tag is `{mode}_s{seed}_{size}_e{epochs}`, e.g. `full_s42_288_e15`.
@@ -155,6 +195,22 @@ project's `prepare_data.py` and `tag_day_night.py` first).
 .venv-pre/Scripts/python pretrained/train_classifier.py --mode crop --epochs 15 --seed 42
 .venv-pre/Scripts/python pretrained/train_classifier.py --mode full --size 288 --batch-size 32 --epochs 15 --seed 42
 .venv-pre/Scripts/python pretrained/evaluate.py --name round1 --tta --full full_s42_288_e15 --crop crop_s42_224_e15
+```
+
+SpeciesNet (round 3) also needs `kagglehub` and `onnx2torch`; the model file
+is a pickled PyTorch graph converted from ONNX, so loading it runs code from
+the file (Google's official Kaggle release, ~224 MB). If Kaggle's HTTPS
+certificate fails, `pip install truststore` and call
+`truststore.inject_into_ssl()` before `kagglehub.model_download`. Installing
+`onnx2torch` upgrades protobuf past what MegaDetector's YOLOv5 dependency
+declares. MegaDetector still imports, but run detection before installing it
+if in doubt.
+
+```bash
+.venv-pre/Scripts/python -c "import kagglehub; kagglehub.model_download('google/speciesnet/pyTorch/v4.0.3a')"
+.venv-pre/Scripts/python pretrained/speciesnet_zeroshot.py
+.venv-pre/Scripts/python pretrained/finetune_speciesnet.py --epochs 8 --batch-size 16
+.venv-pre/Scripts/python pretrained/evaluate.py --name sn_ft_plus --tta --full full_s42_288_e15 full_s43_288_e15 --crop sn_s42_320_e8 crop_s42_224_e15 crop_s43_224_e15
 ```
 
 The round 0 runs (`*_s42_224_e10`) were trained before flipped predictions
