@@ -30,7 +30,7 @@ generate_figures -> figures/ (stub)
    `Config` dataclass whose defaults are B0. Ablations call
    `ablation(field=value)`, so it is visible that exactly one thing changed.
 2. **One training engine.** `src/train.run_experiment(cfg)` is the only place
-   that trains. It early-stops on validation macro-F1 (patience 5), evaluates
+   that trains. It early-stops on validation macro-F1 (patience 10), evaluates
    the test set once with the best checkpoint, and writes a row to
    `results/runs.csv`. It checkpoints every epoch and resumes after a crash.
 3. **Save predictions, analyse later.** Each run writes per-image test
@@ -60,7 +60,11 @@ generate_figures -> figures/ (stub)
   (IR mode). IR mode is also used at dawn/dusk, so "night" means "IR frame".
 - 6-block models cap channels at 256: 32, 64, 128, 256, 256, 256.
 - A2 residual blocks use a 1x1 conv + BN shortcut where channels change.
-- Early-stopping patience is 5 epochs.
+- Early-stopping patience is 10 epochs. It was 5 at first, but val macro-F1
+  moves by up to ±0.05 between epochs, so 5 stopped four ablation runs while
+  they were still improving (A1 blocks=3 s42/s43, A1 blocks=6 s43, A2 s42).
+  Those four were re-run with 10. No other run stopped early, so their results
+  are the same under either value even though `runs.csv` records 5.
 
 ## Local GPU
 
