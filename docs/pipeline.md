@@ -35,7 +35,11 @@ generate_figures -> figures/ (stub)
    `results/runs.csv`. It checkpoints every epoch and resumes after a crash.
 3. **Save predictions, analyse later.** Each run writes per-image test
    predictions to `results/predictions/`, joined with `is_night` and
-   `is_common`. RQ2, the confusion matrix and the error gallery need no retraining.
+   `is_common`, with the top-3 classes and their softmax probabilities
+   (`top1_label`/`top1_prob` … `top3_label`/`top3_prob`; `confidence` =
+   `top1_prob`). RQ2, the confusion matrix and the error gallery need no
+   retraining. `scripts/rescore_test.py` rewrites these files from the saved
+   `best.pt` checkpoints without retraining and checks them against `runs.csv`.
 4. **One metrics module.** `src/metrics.py` is the only place metrics are
    computed. Subset macro-F1 (e.g. night only) averages over the classes
    present in that subset.
@@ -58,6 +62,11 @@ generate_figures -> figures/ (stub)
   site IDs. With the metadata, run `make_splits.py --sites <capture_id,site_id csv>`.
 - Day/night: a frame is "night" when its colour channels are identical
   (IR mode). IR mode is also used at dawn/dusk, so "night" means "IR frame".
+  Checked by eye on 100 frames (50 tagged each way, `results/daynight_check.csv`):
+  97 agree, error rate 3%. All 50 "day" tags are right; the 3 errors are
+  bright grayscale frames tagged "night" that look like daytime (3 of 50
+  night tags, about 6%). Errors only go that way, so the night group contains
+  a few daytime IR frames and the day group is clean.
 - 6-block models cap channels at 256: 32, 64, 128, 256, 256, 256.
 - A2 residual blocks use a 1x1 conv + BN shortcut where channels change.
 - Early-stopping patience is 10 epochs. It was 5 at first, but val macro-F1

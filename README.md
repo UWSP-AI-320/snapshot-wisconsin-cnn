@@ -991,14 +991,15 @@ Current work includes:
 - [x] Random split created
 - [x] Leakage check implemented
 - [x] Day/night tagging implemented
-- [ ] Day/night tags checked by eye on 100 frames
+- [x] Day/night tags checked by eye on 100 frames (3% error; see docs/pipeline.md)
 - [x] Dataset/DataLoader implemented
 - [x] B0 implemented
 - [x] Shared metrics module implemented
 - [x] B0 smoke test completed
-- [ ] B0 runs recorded from a committed version of the code
+- [x] B0 runs recorded from a committed version of the code
+- [x] Test predictions include top-3 classes and softmax probabilities
 - [ ] Label-audit sample, evaluation and figure scripts implemented
-- [ ] Ablation experiments completed
+- [x] Ablation experiments completed (A1-A5, 2 seeds each)
 - [ ] Final evaluation completed
 
 ---

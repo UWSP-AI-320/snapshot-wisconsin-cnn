@@ -10,7 +10,8 @@ Outputs per run (run name = cfg.run_name()):
   checkpoints/<run>/best.pt        best weights by val macro-F1 (git-ignored)
   results/history/<run>.csv        per-epoch train loss, val loss, val macro-F1, lr
   results/history/<run>_batches.csv  per-batch train loss (loss curve)
-  results/predictions/<run>.csv    one row per test image: true, predicted, confidence
+  results/predictions/<run>.csv    one row per test image: true, predicted, and the
+                                   top-3 classes with their softmax probabilities
   results/runs.csv                 one row per run
 Smoke runs (cfg.max_batches set) write under results/smoke/ instead and
 never evaluate the test set.
@@ -93,11 +94,18 @@ def train_one_epoch(model, loader, loss_fn, optimizer, scaler, device,
     return losses
 
 
+TOP_K = 3  # classes (with softmax probabilities) saved per test image
+
+
 @torch.no_grad()
 def predict(model, loader, device, loss_fn=None, max_batches=None):
-    """Return (y_true, y_pred, confidence, rows, mean_loss) for a whole loader."""
+    """Return (y_true, y_pred, topk_prob, topk_idx, rows, mean_loss) for a whole loader.
+
+    topk_prob and topk_idx are (n, TOP_K), highest probability first, so
+    y_pred == topk_idx[:, 0] and the prediction's confidence is topk_prob[:, 0].
+    """
     model.eval()
-    ys, preds, confs, rows, loss_sum, n = [], [], [], [], 0.0, 0
+    ys, preds, probs, idxs, rows, loss_sum, n = [], [], [], [], [], 0.0, 0
     for i, (x, y, r) in enumerate(loader):
         if max_batches is not None and i >= max_batches:
             break
@@ -108,10 +116,12 @@ def predict(model, loader, device, loss_fn=None, max_batches=None):
             loss_sum += loss_fn(logits.float(), y).item() * len(y)
             n += len(y)
         prob = logits.float().softmax(dim=1)
-        conf, pred = prob.max(dim=1)
-        ys.append(y.cpu()); preds.append(pred.cpu()); confs.append(conf.cpu()); rows.append(r)
+        top_p, top_i = prob.topk(TOP_K, dim=1)
+        ys.append(y.cpu()); preds.append(top_i[:, 0].cpu()); rows.append(r)
+        probs.append(top_p.cpu()); idxs.append(top_i.cpu())
     cat = lambda t: torch.cat(t).numpy()
-    return cat(ys), cat(preds), cat(confs), cat(rows), (loss_sum / n if n else float("nan"))
+    return (cat(ys), cat(preds), cat(probs), cat(idxs), cat(rows),
+            loss_sum / n if n else float("nan"))
 
 
 def save_history(cfg: Config, history: list[dict], batch_losses: list[dict]) -> None:
@@ -122,11 +132,18 @@ def save_history(cfg: Config, history: list[dict], batch_losses: list[dict]) -> 
 
 
 def save_test_predictions(cfg: Config, test_index: pd.DataFrame, class_names,
-                          y_true, y_pred, conf, rows) -> None:
+                          y_true, y_pred, topk_prob, topk_idx, rows) -> None:
     """One row per test image, joined to its metadata, so RQ2, the confusion
-    matrix and the error gallery can be made without retraining."""
+    matrix and the error gallery can be made without retraining.
+
+    confidence is the predicted class's softmax probability (= top1_prob);
+    top{k}_label / top{k}_prob are the k-th most probable class and its
+    probability, for k = 1..TOP_K."""
     pred = pd.DataFrame({"row": rows, "y_true": y_true, "y_pred": y_pred,
-                         "confidence": conf.round(4)})
+                         "confidence": topk_prob[:, 0].round(4)})
+    for k in range(topk_prob.shape[1]):
+        pred[f"top{k + 1}_label"] = [class_names[i] for i in topk_idx[:, k]]
+        pred[f"top{k + 1}_prob"] = topk_prob[:, k].round(4)
     keep = [c for c in ("row", "image_id", "label", "capture_id", "group_id",
                         "is_common", "is_night") if c in test_index]
     out = test_index[keep].merge(pred, on="row", how="inner", validate="one_to_one")
@@ -224,7 +241,7 @@ def run_experiment(cfg: Config) -> RunResult:
                                  cfg.max_batches)
         lr = optimizer.param_groups[0]["lr"]
         scheduler.step()
-        yv, pv, _, _, val_loss = predict(model, data.val, device, loss_fn, cfg.max_batches)
+        yv, pv, _, _, _, val_loss = predict(model, data.val, device, loss_fn, cfg.max_batches)
         val_f1 = metrics.macro_f1(yv, pv)
 
         batch_losses += [{"epoch": epoch, "batch": i, "loss": l} for i, l in enumerate(losses)]
@@ -258,8 +275,8 @@ def run_experiment(cfg: Config) -> RunResult:
 
     # Test set: once, with the best validation checkpoint.
     model.load_state_dict(torch.load(best, map_location=device, weights_only=True))
-    yt, pt, conf, rows, _ = predict(model, data.test, device)
-    save_test_predictions(cfg, data.test_index, data.class_names, yt, pt, conf, rows)
+    yt, pt, top_p, top_i, rows, _ = predict(model, data.test, device)
+    save_test_predictions(cfg, data.test_index, data.class_names, yt, pt, top_p, top_i, rows)
 
     result = RunResult(best_epoch=best_epoch, epochs_run=len(history), val_macro_f1=best_f1,
                        test_macro_f1=metrics.macro_f1(yt, pt),
