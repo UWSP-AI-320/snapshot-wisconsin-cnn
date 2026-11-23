@@ -1,0 +1,5 @@
+split,subset,photos,coverage,accepted_accuracy,auto_deer,deer_precision,deer_precision_low95,deer_recall_auto,deer_to_review,deer_missed_as_other,other_wrongly_deer,review,detector_thr,blend_w,deer_cutoff,full_runs,crop_runs
+val,all,7704,0.9143,0.9885,495,0.9939,0.9823,0.6560,180,78,3,660,0.5000,1.0000,0.9515,deer_full_s42_224_e10,deer_crop_s42_224_e10
+test,all,7704,0.9194,0.9852,456,0.9934,0.9808,0.6016,198,102,3,621,0.5000,1.0000,0.9515,deer_full_s42_224_e10,deer_crop_s42_224_e10
+test,day,2865,0.9298,0.9887,204,0.9853,0.9577,0.6837,66,27,3,201,0.5000,1.0000,0.9515,deer_full_s42_224_e10,deer_crop_s42_224_e10
+test,night,4839,0.9132,0.9830,252,1.0000,0.9850,0.5490,132,75,0,420,0.5000,1.0000,0.9515,deer_full_s42_224_e10,deer_crop_s42_224_e10

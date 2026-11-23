@@ -142,6 +142,62 @@ dates and locations.
 - Blending crop and whole-frame probabilities on detected triggers beats
   using the crop model alone (0.832 against 0.818).
 
+## Deer vs. other (DNR requirement)
+
+The DNR will only use classifications made with at least 95% confidence, and
+false positives (something called a deer that isn't) are the costly error. So
+this branch turns the pipeline into a deer / other classifier with three
+outcomes per photo:
+
+- **deer**: calibrated P(deer) at or above a cutoff that keeps deer precision
+  >= 99% on validation (never below the DNR's 95%), **and** MegaDetector found
+  an animal in the trigger;
+- **other**: calibrated P(deer) <= 5% (95% confident it is not a deer);
+- **review**: everything else, for a person to decide.
+
+Probabilities are averaged over the trigger and calibrated on validation
+(logistic scaling), so "95% confident" means right about 95% of the time;
+uncalibrated, no photo ever reaches 0.95 P(deer). The detector threshold,
+blend weight and cutoff are all chosen on validation.
+
+Grouped test split (7,704 photos, 753 deer):
+
+| Models | Deer calls | False positives | Deer precision (95% lower bound) | Deer auto-labelled | Deer called "other" | Photos to review |
+| --- | --- | --- | --- | --- | --- | --- |
+| Species models (rounds 1 and 3), 95% rule only, no detection rule | 408 | 9 | 97.8% (95.9%) | 53.0% | 39 | 855 |
+| Species models, 99% precision + detection rule | 396 | 0 | 100% (99.0%) | 52.6% | 39 | 867 |
+| Deer-only models (`--task deer`) | 456 | 3 | 99.3% (98.1%) | 60.2% | 102 | 621 |
+| **Deer-only + species models** | **447** | **0** | **100% (99.1%)** | **59.4%** | **45** | **771** |
+
+- **The detection rule removes the false positives.** Without it, all 9 false
+  positives were 3 empty night triggers (2 blank, 1 labelled raccoon) where the
+  detector found nothing and the whole-frame model alone guessed deer.
+- **Deer-only training adds recall.** Combining the deer-only crop and
+  whole-frame models with the species models auto-labels 59% of deer photos
+  (up from 53%) with zero false positives; it was also the best setting on
+  validation (68% of deer, zero false positives).
+- **Where deer are lost:** of the 45 deer confidently called "other", 80% are
+  night photos and 84% have no detection; the detector misses the deer, and
+  the photo looks empty. 34% of the photos sent to review are deer.
+- The deer-only whole-frame model trained unstably (validation recall at 99%
+  precision peaked at epoch 5, then fell); its checkpoint is the epoch-5 one.
+  The crop model trained smoothly. One seed each.
+- The 99% precision is checked on 447 test deer calls; 0 false positives there
+  bounds the true rate at about 0.9% with 95% confidence. More data would be
+  needed to confirm it far beyond 99%.
+
+```bash
+.venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode crop --epochs 10
+.venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode full --epochs 10
+.venv-pre/Scripts/python pretrained/deer_vs_other.py --name deer_plus_species \
+    --full deer_full_s42_224_e10 full_s42_288_e15 full_s43_288_e15 \
+    --crop deer_crop_s42_224_e10 crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+```
+
+Outputs in `results/deer/`: `summary_*.csv` (val, test, test by day/night),
+`reliability_*.csv` (calibration check) and `predictions_test_*.csv` (one row
+per photo: P(deer), decision, correct).
+
 ## Pipeline
 
 ```text

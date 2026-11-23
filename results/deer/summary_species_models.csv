@@ -1,0 +1,5 @@
+split,subset,photos,coverage,accepted_accuracy,auto_deer,deer_precision,deer_precision_low95,deer_recall_auto,deer_to_review,deer_missed_as_other,other_wrongly_deer,review,detector_thr,blend_w,deer_cutoff,full_runs,crop_runs
+val,all,7704,0.9089,0.9927,480,1.0000,0.9921,0.6400,219,51,0,702,0.0500,0.2500,0.9503,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,all,7704,0.8875,0.9943,396,1.0000,0.9904,0.5259,318,39,0,867,0.0500,0.2500,0.9503,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,day,2865,0.8869,0.9965,171,1.0000,0.9780,0.5816,114,9,0,324,0.0500,0.2500,0.9503,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,night,4839,0.8878,0.9930,225,1.0000,0.9832,0.4902,204,30,0,543,0.0500,0.2500,0.9503,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
