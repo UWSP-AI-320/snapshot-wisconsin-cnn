@@ -782,17 +782,28 @@ Metrics include macro-F1, accuracy, top-3 accuracy and the mean top-1 probabilit
 
 # Generate Figures
 
-Generate the required figures from saved experiment results:
+Generate every paper figure and table from saved results (run `scripts/evaluate.py` first):
 
 ```powershell
 python scripts/generate_figures.py
 ```
 
-Generated figures will be written to:
+It writes to `figures/`:
 
-```text
-figures/
-```
+| File | Shows |
+| --- | --- |
+| `fig1_random_vs_grouped.png` | RQ1: B0 macro-F1, accuracy and top-3 accuracy, grouped vs. random split |
+| `fig2_confusion_b0.png` | B0 grouped confusion matrix (row %, mean of 3 seeds) |
+| `fig3_ablations.png` | RQ3: test macro-F1 per setting with seeds and change vs. B0 |
+| `fig4_rq2_classes.png` | RQ2: B0 recall per animal, common vs. uncommon |
+| `fig5_rq2_daynight.png` | RQ2: B0 day vs. night recall per animal |
+| `loss_curves.png` | B0 training/validation loss and validation macro-F1 per epoch |
+| `val_curves_all.png` | Validation macro-F1 per epoch for each ablation vs. B0 |
+| `table3_rq2.csv` / `.tex` | RQ2 numbers per setting |
+| `table4_ablations.csv` / `.tex` | All settings, mean ± std, change vs. B0 |
+| `error_gallery/` | Most confident B0 mistakes for the six most common confusions |
+
+The `.tex` tables need `\usepackage{booktabs}`.
 
 ---
 
@@ -1002,7 +1013,8 @@ Current work includes:
 - [x] B0 runs recorded from a committed version of the code
 - [x] Test predictions include top-3 classes and softmax probabilities
 - [x] Evaluation script implemented (`scripts/evaluate.py`)
-- [ ] Label-audit sample and figure scripts implemented
+- [x] Figure script implemented (`scripts/generate_figures.py`)
+- [ ] Label-audit sample script implemented
 - [x] Ablation experiments completed (A1-A5, 2 seeds each)
 - [ ] Final evaluation completed
 

@@ -9,9 +9,10 @@ way. The README has the commands; this file has the reasoning.
   `check_leakage.py`, `src/data.py`, `src/models.py`, `src/metrics.py`,
   `src/train.py`, `smoke_test.py`, and the experiment scripts
   (`run_b0.py`, `run_a1.py` … `run_a5.py`), `rescore_test.py`, `evaluate.py`.
-- Still stubs (raise `NotImplementedError`): `make_audit_sample.py`,
-  `generate_figures.py`. The label-audit part of `evaluate.py` is added once
-  the audit exists.
+- Working: `generate_figures.py` (all paper figures and tables from the
+  `evaluate.py` outputs).
+- Still a stub (raises `NotImplementedError`): `make_audit_sample.py`. The
+  label-audit part of `evaluate.py` is added once the audit exists.
 
 ## Data flow
 
@@ -22,7 +23,7 @@ make_splits    -> splits/grouped.csv, splits/random.csv
 check_leakage  -> must pass before any training
 run_b0 / run_a1..a5 -> results/runs.csv, results/predictions/, results/history/
 evaluate       -> results/summary.csv, rq2*.csv, per_class.csv, eval_runs.csv, confusion/
-generate_figures -> figures/ (stub)
+generate_figures -> figures/fig1-5, loss_curves, val_curves_all, table3/4 (.csv/.tex), error_gallery/
 ```
 
 ## Design decisions
