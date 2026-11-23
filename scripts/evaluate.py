@@ -26,8 +26,17 @@ recall (blank excluded from both), day and night macro-F1 and accuracy, mean
 top-1 probability on correct and on wrong predictions. Night = IR frame
 (see docs/pipeline.md). All metrics come from src/metrics.py.
 
-The label-audit numbers (disagreement, Fleiss' kappa, macro-F1 under team
-labels) are added once scripts/make_audit_sample.py and the audit exist.
+Label audit (once results/audit/audit_<student>.csv files are filled in; see
+scripts/make_audit_sample.py). Skipped while no labels are filled in.
+  results/audit_results.csv one row per volunteer class (+ ALL): photos
+                            audited, "unknown" answers, disagreements with the
+                            volunteer label and the disagreement rate
+  results/audit_summary.csv Fleiss' kappa on the shared photos, overall
+                            disagreement, and B0 grouped macro-F1 on the audited
+                            photos under volunteer vs. team labels (3 seeds)
+The team label of a shared photo is the majority of the three students
+(unknown if all three differ); "unknown" photos are left out of the
+disagreement and macro-F1 numbers.
 
 Usage: python scripts/evaluate.py
 """
@@ -40,9 +49,10 @@ import pandas as pd
 import _path  # noqa: F401
 from src import metrics
 from src.config import RESULTS_DIR
-from src.data import load_class_names
+from src.data import load_class_names, load_index, parse_animal_label
 
 PRED_DIR = RESULTS_DIR / "predictions"
+AUDIT_DIR = RESULTS_DIR / "audit"
 CONF_DIR = RESULTS_DIR / "confusion"
 BLANK = "blank"
 MIN_FRAMES = 30  # per test set, for a class's day or night recall to count
@@ -160,6 +170,77 @@ def write_confusions(runs, class_names) -> int:
     return len(groups)
 
 
+def load_audit(audit_dir=AUDIT_DIR) -> pd.DataFrame | None:
+    """Filled-in audit rows from audit_<student>.csv, labels parsed to class codes."""
+    files = [f for f in sorted(audit_dir.glob("audit_*.csv")) if f.name != "audit_template.csv"]
+    if not files:
+        return None
+    a = pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False) for f in files])
+    bad = []
+
+    def parse(v):
+        try:
+            return parse_animal_label(v)
+        except ValueError:
+            bad.append(v)
+            return None
+
+    a["team"] = a["your_label"].map(parse)
+    if bad:
+        raise SystemExit(f"audit: unrecognised labels {sorted(set(bad))}; see results/audit/HOW_TO_LABEL.md")
+    a = a[a["team"].notna()]
+    return a if len(a) else None
+
+
+def score_audit(a: pd.DataFrame, runs, class_names, audit_dir=AUDIT_DIR):
+    shared = a[a["item"].str.startswith("S")]
+    # Fleiss' kappa over the shared photos that every student labelled
+    wide = shared.pivot_table(index="image_id", columns="assigned_to", values="team", aggfunc="first")
+    kappa = metrics.fleiss_kappa(wide) if wide.shape[1] >= 2 else float("nan")
+
+    def majority(labels):
+        counts = labels.value_counts()
+        return counts.index[0] if counts.iloc[0] >= 2 else "unknown"
+
+    team = pd.concat([a[~a["item"].str.startswith("S")].set_index("image_id")["team"],
+                      shared.groupby("image_id")["team"].agg(majority)])
+    vol = load_index().set_index("image_id")["label"]
+    t = pd.DataFrame({"team": team, "volunteer": vol.reindex(team.index)})
+    t["unknown"] = t["team"] == "unknown"
+    known = t[~t["unknown"]]
+    known = known.assign(disagree=known["team"] != known["volunteer"])
+
+    per = (t.groupby("volunteer").agg(audited=("team", "size"), unknown=("unknown", "sum"))
+           .join(known.groupby("volunteer")["disagree"].sum().rename("disagree")).fillna(0))
+    per.loc["ALL"] = per.sum()
+    per = per.astype(int)
+    per["disagree_rate"] = per["disagree"] / (per["audited"] - per["unknown"]).replace(0, np.nan)
+    order = [c for c in class_names if c in per.index] + ["ALL"]
+    per = per.loc[order].reset_index().rename(columns={"index": "volunteer_label",
+                                                       "volunteer": "volunteer_label"})
+
+    # B0 on the audited photos: volunteer labels vs. team labels
+    code = {c: i for i, c in enumerate(class_names)}
+    f1_vol, f1_team = [], []
+    for r in runs:
+        if r["experiment"] != "B0" or r["split"] != "grouped":
+            continue
+        d = r["pred"].set_index("image_id").reindex(known.index)
+        y_pred = d["y_pred"].to_numpy()
+        f1_vol.append(metrics.macro_f1(known["volunteer"].map(code).to_numpy(), y_pred))
+        f1_team.append(metrics.macro_f1(known["team"].map(code).to_numpy(), y_pred))
+    summary = pd.DataFrame([
+        {"metric": "photos_audited", "value": len(t)},
+        {"metric": "photos_unknown", "value": int(t["unknown"].sum())},
+        {"metric": "disagreement_rate", "value": known["disagree"].mean()},
+        {"metric": "shared_photos_with_all_raters", "value": int(wide.dropna().shape[0])},
+        {"metric": "fleiss_kappa_shared", "value": kappa},
+        {"metric": "b0_macro_f1_volunteer_labels", "value": np.mean(f1_vol) if f1_vol else np.nan},
+        {"metric": "b0_macro_f1_team_labels", "value": np.mean(f1_team) if f1_team else np.nan},
+    ])
+    return per, summary
+
+
 def main() -> None:
     class_names = load_class_names()
     runs = load_runs(class_names)
@@ -206,6 +287,15 @@ def main() -> None:
           + usual.round(3).to_string())
     print(f"\nWrote eval_runs.csv, summary.csv, rq2.csv, rq2_daynight_by_class.csv, per_class.csv "
           f"and {n_cm} confusion matrices to {RESULTS_DIR}")
+
+    audit = load_audit()
+    if audit is None:
+        print("\nLabel audit: no labels filled in yet in results/audit/audit_<student>.csv; skipped")
+        return
+    per, s = score_audit(audit, runs, class_names)
+    per.to_csv(RESULTS_DIR / "audit_results.csv", index=False, float_format="%.4f")
+    s.to_csv(RESULTS_DIR / "audit_summary.csv", index=False, float_format="%.4f")
+    print("\nLabel audit\n" + per.round(3).to_string(index=False) + "\n" + s.round(4).to_string(index=False))
 
 
 if __name__ == "__main__":

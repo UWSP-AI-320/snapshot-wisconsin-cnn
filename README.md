@@ -778,6 +778,16 @@ It writes, under `results/`:
 
 Metrics include macro-F1, accuracy, top-3 accuracy and the mean top-1 probability on correct and wrong predictions.
 
+## Label Audit
+
+Draw the blind audit sample (300 random grouped-test photos, 100 per student, plus 30 that all three label; one photo per capture event):
+
+```powershell
+python scripts/make_audit_sample.py --students <name1> <name2> <name3> --source "C:/path/to/snapshot_wisconsin/all"
+```
+
+It writes `results/audit/`: a CSV to fill in per student, numbered contact sheets, and `HOW_TO_LABEL.md`. The dataset labels are not shown. After all three CSVs are filled in, `python scripts/evaluate.py` adds `results/audit_results.csv` (disagreement per class) and `results/audit_summary.csv` (Fleiss' kappa on the shared photos, B0 macro-F1 under volunteer vs. team labels).
+
 ---
 
 # Generate Figures
@@ -1014,7 +1024,8 @@ Current work includes:
 - [x] Test predictions include top-3 classes and softmax probabilities
 - [x] Evaluation script implemented (`scripts/evaluate.py`)
 - [x] Figure script implemented (`scripts/generate_figures.py`)
-- [ ] Label-audit sample script implemented
+- [x] Label-audit sample script implemented (`scripts/make_audit_sample.py`)
+- [ ] Label audit completed by the team (`results/audit/HOW_TO_LABEL.md`)
 - [x] Ablation experiments completed (A1-A5, 2 seeds each)
 - [ ] Final evaluation completed
 

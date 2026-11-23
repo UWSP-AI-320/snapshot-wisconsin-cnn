@@ -11,8 +11,9 @@ way. The README has the commands; this file has the reasoning.
   (`run_b0.py`, `run_a1.py` … `run_a5.py`), `rescore_test.py`, `evaluate.py`.
 - Working: `generate_figures.py` (all paper figures and tables from the
   `evaluate.py` outputs).
-- Still a stub (raises `NotImplementedError`): `make_audit_sample.py`. The
-  label-audit part of `evaluate.py` is added once the audit exists.
+- Working: `make_audit_sample.py` (label-audit sample, sheets and per-student
+  files). `evaluate.py` scores the audit once labels are filled in.
+- Waiting on people: the label audit itself (`results/audit/HOW_TO_LABEL.md`).
 
 ## Data flow
 
@@ -22,7 +23,8 @@ tag_day_night  -> adds is_night to index.csv; results/daynight_check.csv for the
 make_splits    -> splits/grouped.csv, splits/random.csv
 check_leakage  -> must pass before any training
 run_b0 / run_a1..a5 -> results/runs.csv, results/predictions/, results/history/
-evaluate       -> results/summary.csv, rq2*.csv, per_class.csv, eval_runs.csv, confusion/
+make_audit_sample -> results/audit/ (blind sample: 300 + 30 shared test photos)
+evaluate       -> results/summary.csv, rq2*.csv, per_class.csv, eval_runs.csv, confusion/; audit_results.csv, audit_summary.csv once the audit is filled in
 generate_figures -> figures/fig1-5, loss_curves, val_curves_all, table3/4 (.csv/.tex), error_gallery/
 ```
 

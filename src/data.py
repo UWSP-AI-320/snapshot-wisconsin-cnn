@@ -48,6 +48,34 @@ def load_class_names() -> list[str]:
     return json.loads(CLASSES.read_text())["classes"]
 
 
+# Dataset folder label -> animal name, for people-facing files (audit, spreadsheets).
+ANIMAL_NAMES = {
+    "DEER": "White-tailed deer", "SQUIRRELSANDCHIPMUNKS": "Squirrels and chipmunks",
+    "RACCOON": "Raccoon", "TURKEY": "Wild turkey", "COTTONTAIL": "Eastern cottontail",
+    "COYOTE": "Coyote", "ELK": "Elk", "blank": "No animal (blank)",
+    "BEAR": "American black bear", "SNOWSHOEHARE": "Snowshoe hare", "FOXRED": "Red fox",
+    "OPOSSUM": "Virginia opossum", "PORCUPINE": "North American porcupine",
+    "FOXGRAY": "Gray fox", "BOBCAT": "Bobcat",
+}
+
+
+def parse_animal_label(text) -> str | None:
+    """Map a hand-typed label to a class code: accepts the code, the animal name
+    (any case), 'blank', or 'unknown'. Returns None for an empty cell and raises
+    ValueError for anything else."""
+    t = str(text).strip().lower() if text is not None and str(text) != "nan" else ""
+    if not t:
+        return None
+    if t in ("unknown", "unsure", "?"):
+        return "unknown"
+    for code, name in ANIMAL_NAMES.items():
+        if t in (code.lower(), name.lower()):
+            return code
+    if t in ("blank", "empty", "no animal", "none"):
+        return "blank"
+    raise ValueError(f"unrecognised label {text!r}")
+
+
 def load_index() -> pd.DataFrame:
     """Read data/processed/index.csv."""
     return pd.read_csv(INDEX, dtype={"image_id": str, "capture_id": str, "group_id": str})
