@@ -230,3 +230,6 @@ data/
 checkpoints/
 results/smoke/
 .venv-*/
+
+# Office lock files
+~$*

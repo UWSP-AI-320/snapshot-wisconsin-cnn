@@ -8,9 +8,10 @@ way. The README has the commands; this file has the reasoning.
 - Working and tested: `prepare_data.py`, `tag_day_night.py`, `make_splits.py`,
   `check_leakage.py`, `src/data.py`, `src/models.py`, `src/metrics.py`,
   `src/train.py`, `smoke_test.py`, and the experiment scripts
-  (`run_b0.py`, `run_a1.py` … `run_a5.py`).
+  (`run_b0.py`, `run_a1.py` … `run_a5.py`), `rescore_test.py`, `evaluate.py`.
 - Still stubs (raise `NotImplementedError`): `make_audit_sample.py`,
-  `evaluate.py`, `generate_figures.py`.
+  `generate_figures.py`. The label-audit part of `evaluate.py` is added once
+  the audit exists.
 
 ## Data flow
 
@@ -20,7 +21,7 @@ tag_day_night  -> adds is_night to index.csv; results/daynight_check.csv for the
 make_splits    -> splits/grouped.csv, splits/random.csv
 check_leakage  -> must pass before any training
 run_b0 / run_a1..a5 -> results/runs.csv, results/predictions/, results/history/
-evaluate       -> summary tables (stub)
+evaluate       -> results/summary.csv, rq2*.csv, per_class.csv, eval_runs.csv, confusion/
 generate_figures -> figures/ (stub)
 ```
 

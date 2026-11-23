@@ -759,21 +759,24 @@ python scripts/run_a5.py --seed 42
 
 # Evaluation
 
-## Evaluate B0
+## Evaluate All Runs
 
-Evaluate a completed B0 experiment:
+Evaluate every finished run from its saved test predictions (no retraining):
 
 ```powershell
-python scripts/evaluate.py --experiment B0 --split grouped
+python scripts/evaluate.py
 ```
 
-Evaluation will calculate the shared project metrics, including:
+It writes, under `results/`:
 
-- Macro-F1
-- Accuracy
-- Per-class precision
-- Per-class recall
-- Confusion matrix
+- `eval_runs.csv`: every metric for every run and seed
+- `summary.csv`: mean and standard deviation over seeds (RQ1, RQ3)
+- `rq2.csv`: common vs. uncommon recall, day vs. night macro-F1 and accuracy
+- `rq2_daynight_by_class.csv`: day vs. night recall per class, including recall at each class's usual vs. unusual time of day
+- `per_class.csv`: precision, recall and F1 per class
+- `confusion/<experiment>_<setting>_<split>.csv`: confusion matrices (counts averaged over seeds)
+
+Metrics include macro-F1, accuracy, top-3 accuracy and the mean top-1 probability on correct and wrong predictions.
 
 ---
 
@@ -855,7 +858,7 @@ python scripts/run_b0.py --split grouped --seed 42
 Run evaluation:
 
 ```powershell
-python scripts/evaluate.py --experiment B0 --split grouped
+python scripts/evaluate.py
 ```
 
 Generate figures:
@@ -998,7 +1001,8 @@ Current work includes:
 - [x] B0 smoke test completed
 - [x] B0 runs recorded from a committed version of the code
 - [x] Test predictions include top-3 classes and softmax probabilities
-- [ ] Label-audit sample, evaluation and figure scripts implemented
+- [x] Evaluation script implemented (`scripts/evaluate.py`)
+- [ ] Label-audit sample and figure scripts implemented
 - [x] Ablation experiments completed (A1-A5, 2 seeds each)
 - [ ] Final evaluation completed
 
