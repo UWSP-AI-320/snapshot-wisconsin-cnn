@@ -12,8 +12,20 @@ Pipeline:
     otherwise the whole-frame model alone. The crop runs may be the 15-class
     species models (deer column) or the binary deer models from
     train_deer.py; likewise the whole-frame runs.
- 2. Calibration on the validation split: logistic (Platt) scaling of
-    logit(P(deer)), so that "95% confident" means right about 95% of the time.
+ 2. Calibration on the validation split, so that "95% confident" means right
+    about 95% of the time. Three methods (--calibration; default: the one that
+    auto-labels the most deer on validation):
+      platt     logistic scaling of logit(P(deer)): one S-curve
+      beta      logistic regression on log P(deer) and log(1 - P(deer)): like
+                platt, but each end of the scale can bend on its own
+      isotonic  any increasing step function of P(deer)
+      context   logistic regression on logit(P(deer)) plus night, its
+                interaction with night, the trigger's best detector confidence
+                and whether the detector found an animal
+    The settings and the deer cutoff are chosen on out-of-fold calibrated
+    scores (5 folds of validation captures), so the calibrator is never scored
+    on the photos it was fitted on; the final calibrator is then fitted on all
+    of validation and applied to test.
  3. Decision: "deer" if calibrated P(deer) >= t_deer, "other" if <= 0.05,
     else review. False positives (non-deer called deer) are the costly error,
     so t_deer is the lowest cutoff, never below 0.95 (the DNR's floor), that
@@ -44,7 +56,9 @@ import itertools
 
 import numpy as np
 import pandas as pd
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold
 
 from common import BLANK, BOXES, OUT_DIR, RESULTS_DIR, load_class_names, load_index
 from evaluate import trigger_mean
@@ -55,6 +69,8 @@ CONF = 0.95        # DNR: no call below 95% confidence
 PRECISION = 0.99   # deer calls: at most 1% false positives (chosen with the team)
 THRESHOLDS = (0.05, 0.1, 0.2, 0.3, 0.5, 0.7)
 WEIGHTS = (0.0, 0.25, 0.5, 0.75, 1.0)
+CALIBRATIONS = ("platt", "beta", "isotonic", "context")
+FOLDS = 5
 OUT = RESULTS_DIR.parent / "deer"
 EPS = 1e-6
 
@@ -98,9 +114,40 @@ def logit(p):
     return np.log(p / (1 - p))
 
 
-def calibrate(p_val, y_val):
-    lr = LogisticRegression(C=1e6).fit(logit(p_val)[:, None], y_val)
-    return lambda p: lr.predict_proba(logit(p)[:, None])[:, 1]
+def features(df, p, any_det):
+    """Per-photo calibration inputs: logit P(deer), night, logit x night, trigger's
+    best detector confidence, detector found an animal in the trigger."""
+    z = logit(p)
+    night = df["is_night"].to_numpy(float)
+    md = df.groupby("capture_id")["md_conf"].transform("max").to_numpy(float)
+    return np.column_stack([z, night, z * night, md, any_det.astype(float)])
+
+
+def calibrate(method, F, y):
+    """Fit a calibrator on features F (see features()); returns F -> calibrated P(deer)."""
+    if method == "platt":
+        lr = LogisticRegression(C=1e6).fit(F[:, :1], y)
+        return lambda G: lr.predict_proba(G[:, :1])[:, 1]
+    if method == "beta":
+        lp = lambda G: np.column_stack([np.log(1 / (1 + np.exp(-G[:, 0]))), -np.log(1 / (1 + np.exp(G[:, 0])))])
+        lr = LogisticRegression(C=1e6).fit(lp(F), y)
+        return lambda G: lr.predict_proba(lp(G))[:, 1]
+    if method == "isotonic":
+        iso = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(F[:, 0], y)
+        return lambda G: iso.predict(G[:, 0])
+    if method == "context":
+        mu, sd = F.mean(0), F.std(0) + 1e-9
+        lr = LogisticRegression(C=1e6, max_iter=1000).fit((F - mu) / sd, y)
+        return lambda G: lr.predict_proba((G - mu) / sd)[:, 1]
+    raise ValueError(method)
+
+
+def out_of_fold(method, F, y, groups):
+    """Calibrated P(deer) for each photo from a calibrator fitted on the other folds."""
+    q = np.empty(len(y))
+    for fit, held in GroupKFold(FOLDS).split(F, y, groups):
+        q[held] = calibrate(method, F[fit], y[fit])(F[held])
+    return q
 
 
 def decide(q, t_deer=CONF, detected=None):
@@ -131,7 +178,10 @@ def wilson_low(k, n, z=1.96):
     return (p + z * z / (2 * n) - z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d
 
 
-def score(y, dec, night=None) -> dict:
+def score(y, dec, cap) -> dict:
+    """Photo-level scores, plus deer precision counted per trigger: the photos of a
+    trigger share one decision, so errors come in groups and the photo-level
+    confidence bound is too optimistic; the trigger-level bound is the honest one."""
     acc = dec != "review"
     right = ((dec == "deer") & (y == 1)) | ((dec == "other") & (y == 0))
     out = {"photos": len(y), "coverage": acc.mean(),
@@ -140,6 +190,9 @@ def score(y, dec, night=None) -> dict:
            "deer_precision": (y[dec == "deer"] == 1).mean() if (dec == "deer").any() else np.nan,
            "deer_precision_low95": wilson_low(int(((dec == "deer") & (y == 1)).sum()),
                                               int((dec == "deer").sum())),
+           "deer_triggers": int(len(trig := pd.Series(y[dec == "deer"]).groupby(cap[dec == "deer"]).first())),
+           "deer_triggers_wrong": int((trig == 0).sum()),
+           "deer_precision_low95_triggers": wilson_low(int((trig == 1).sum()), len(trig)),
            "deer_recall_auto": ((dec == "deer") & (y == 1)).sum() / max((y == 1).sum(), 1),
            "deer_to_review": int(((dec == "review") & (y == 1)).sum()),
            "deer_missed_as_other": int(((dec == "other") & (y == 1)).sum()),
@@ -159,6 +212,8 @@ def main() -> None:
     a.add_argument("--name", required=True)
     a.add_argument("--full", nargs="+", required=True)
     a.add_argument("--crop", nargs="+", required=True)
+    a.add_argument("--calibration", choices=("auto", *CALIBRATIONS), default="auto",
+                   help="calibration method (auto: best deer recall on validation)")
     a.add_argument("--no-require-detection", dest="require_detection", action="store_false",
                    help="allow a deer call on triggers where the detector found no animal")
     args = a.parse_args()
@@ -171,35 +226,43 @@ def main() -> None:
     yv = (parts["val"].label == "DEER").to_numpy().astype(int)
     yt = (parts["test"].label == "DEER").to_numpy().astype(int)
 
-    # choose detector threshold and blend weight on validation: most deer caught
-    # with deer precision >= 99% (calibration and cutoff fitted on the same val photos)
-    best = None
-    for thr, w in itertools.product(THRESHOLDS, WEIGHTS):
+    # choose calibration, detector threshold and blend weight on validation: most
+    # deer caught with deer precision >= 99%, scored on out-of-fold calibrated values
+    groups = parts["val"].capture_id.to_numpy()
+    methods = CALIBRATIONS if args.calibration == "auto" else (args.calibration,)
+    best, by_method = None, {}
+    for m, thr, w in itertools.product(methods, THRESHOLDS, WEIGHTS):
         pv, dv = blend_p(parts["val"], *P["val"], thr, w)
+        Fv = features(parts["val"], pv, dv)
         dv = dv if args.require_detection else None
-        cal = calibrate(pv, yv)
-        qv = cal(pv)
+        qv = out_of_fold(m, Fv, yv, groups)
         t = deer_cutoff(qv, yv, dv)
         if t is None:
             continue
-        s = score(yv, decide(qv, t, dv))
+        s = score(yv, decide(qv, t, dv), groups)
         key = (s["deer_recall_auto"], s["coverage"])
+        if m not in by_method or key > by_method[m]:
+            by_method[m] = key
         if best is None or key > best[0]:
-            best = (key, thr, w, cal, t, s)
+            best = (key, m, thr, w, Fv, t, s)
     if best is None:
         raise SystemExit("no setting reaches 99% deer precision on validation")
-    _, thr, w, cal, t_deer, sv = best
+    _, method, thr, w, Fv, t_deer, sv = best
+    cal = calibrate(method, Fv, yv)
+    for m, (r, c) in by_method.items():
+        print(f"  val (out-of-fold) best deer recall with {m:8s} calibration: {r:.3f} (coverage {c:.3f})")
 
     pt, dt = blend_p(parts["test"], *P["test"], thr, w)
-    qt = cal(pt)
+    qt = cal(features(parts["test"], pt, dt))
     dec = decide(qt, t_deer, dt if args.require_detection else None)
     test = parts["test"]
     night = test.is_night.to_numpy(bool)
+    ct = test.capture_id.to_numpy()
     rows = [{"split": "val", "subset": "all", **sv},
-            {"split": "test", "subset": "all", **score(yt, dec)},
-            {"split": "test", "subset": "day", **score(yt[~night], dec[~night])},
-            {"split": "test", "subset": "night", **score(yt[night], dec[night])}]
-    summ = pd.DataFrame(rows).assign(detector_thr=thr, blend_w=w, deer_cutoff=t_deer,
+            {"split": "test", "subset": "all", **score(yt, dec, ct)},
+            {"split": "test", "subset": "day", **score(yt[~night], dec[~night], ct[~night])},
+            {"split": "test", "subset": "night", **score(yt[night], dec[night], ct[night])}]
+    summ = pd.DataFrame(rows).assign(calibration=method, detector_thr=thr, blend_w=w, deer_cutoff=t_deer,
                                       full_runs=" ".join(args.full),
                                       crop_runs=" ".join(args.crop))
     OUT.mkdir(parents=True, exist_ok=True)
@@ -214,9 +277,10 @@ def main() -> None:
 
     pd.set_option("display.width", 220)
     cols = ["split", "subset", "photos", "coverage", "accepted_accuracy", "auto_deer", "deer_precision",
-            "deer_precision_low95", "deer_recall_auto", "deer_to_review", "deer_missed_as_other",
+            "deer_precision_low95", "deer_triggers", "deer_triggers_wrong", "deer_precision_low95_triggers",
+            "deer_recall_auto", "deer_to_review", "deer_missed_as_other",
             "other_wrongly_deer", "review"]
-    print(f"{args.name}: detector thr {thr}, blend w {w}, deer cutoff {t_deer:.4f} (calibrated P(deer))")
+    print(f"{args.name}: {method} calibration, detector thr {thr}, blend w {w}, deer cutoff {t_deer:.4f} (calibrated P(deer))")
     print(summ[cols].round(3).to_string(index=False))
     print("\nReliability on test (calibrated P(deer) bin -> actual share of deer)")
     print(rel.round(3).to_string(index=False))

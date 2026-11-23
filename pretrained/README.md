@@ -155,43 +155,63 @@ outcomes per photo:
 - **other**: calibrated P(deer) <= 5% (95% confident it is not a deer);
 - **review**: everything else, for a person to decide.
 
-Probabilities are averaged over the trigger and calibrated on validation
-(logistic scaling), so "95% confident" means right about 95% of the time;
-uncalibrated, no photo ever reaches 0.95 P(deer). The detector threshold,
-blend weight and cutoff are all chosen on validation.
+Probabilities are averaged over the trigger and calibrated on validation, so
+"95% confident" means right about 95% of the time; uncalibrated, no photo ever
+reaches 0.95 P(deer). The calibration method, detector threshold, blend weight
+and cutoff are all chosen on validation, scored on out-of-fold calibrated values
+(5 folds of validation captures) so the calibrator is never scored on the photos
+it was fitted on.
 
-Grouped test split (7,704 photos, 753 deer):
+Grouped test split (7,704 photos, 753 deer, logistic calibration):
 
-| Models | Deer calls | False positives | Deer precision (95% lower bound) | Deer auto-labelled | Deer called "other" | Photos to review |
-| --- | --- | --- | --- | --- | --- | --- |
-| Species models (rounds 1 and 3), 95% rule only, no detection rule | 408 | 9 | 97.8% (95.9%) | 53.0% | 39 | 855 |
-| Species models, 99% precision + detection rule | 396 | 0 | 100% (99.0%) | 52.6% | 39 | 867 |
-| Deer-only models (`--task deer`) | 456 | 3 | 99.3% (98.1%) | 60.2% | 102 | 621 |
-| **Deer-only + species models** | **447** | **0** | **100% (99.1%)** | **59.4%** | **45** | **771** |
+| Models | Deer calls (triggers) | False positives (triggers) | Deer precision | 95% lower bound, per trigger | Deer auto-labelled | Deer called "other" | Photos to review |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Species models, 95% rule only, no detection rule (first try) | 408 | 9 (3) | 97.8% | n/a | 53.0% | 39 | 855 |
+| Species models (rounds 1 and 3) | 441 (147) | 0 | 100% | 97.5% | 58.6% | 45 | 1,023 |
+| Deer-only models (`--task deer`) | 453 (151) | 3 (1) | 99.3% | 96.3% | 59.8% | 102 | 624 |
+| **Deer-only + species models** | **447 (149)** | **0** | **100%** | **97.5%** | **59.4%** | **45** | **771** |
+
+**Calibration method** (deer-only + species models; `--calibration`):
+
+| Calibration | Val deer auto-labelled (out-of-fold) | Test deer calls (triggers) | Test false positives (triggers) | Test precision | 95% lower bound, per trigger | Test deer auto-labelled | Photos to review |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| logistic (`platt`) | 68.4% | 447 (149) | 0 | 100% | 97.5% | 59.4% | 771 |
+| logistic + night/detector (`context`) | 68.0% | 450 (150) | 0 | 100% | 97.5% | 59.8% | 705 |
+| beta | 72.0% | 492 (164) | 3 (1) | 99.4% | 96.6% | 64.9% | 672 |
+| isotonic | 75.2% | 522 (174) | 3 (1) | 99.4% | 96.8% | 68.9% | 954 |
 
 - **The detection rule removes the false positives.** Without it, all 9 false
   positives were 3 empty night triggers (2 blank, 1 labelled raccoon) where the
   detector found nothing and the whole-frame model alone guessed deer.
-- **Deer-only training adds recall.** Combining the deer-only crop and
-  whole-frame models with the species models auto-labels 59% of deer photos
-  (up from 53%) with zero false positives; it was also the best setting on
-  validation (68% of deer, zero false positives).
-- **Where deer are lost:** of the 45 deer confidently called "other", 80% are
-  night photos and 84% have no detection; the detector misses the deer, and
-  the photo looks empty. 34% of the photos sent to review are deer.
+- **Logistic calibration is too cautious at the top.** On test, photos it puts
+  at 0.80-0.95 are 95% deer, yet they go to review. Beta and isotonic
+  calibration bend the top of the scale and auto-label 65-69% of deer instead
+  of 59%, at the cost of one wrong trigger: an elk at the far left edge of a
+  daytime frame, only its head visible, that is hard to tell from a deer by
+  eye. Isotonic sends more photos to review because it also widens the
+  uncertain middle. Adding night and detector confidence to the calibration
+  (`context`) shrinks review but does not add deer.
+- **Deer-only training adds recall.** Combining the deer-only models with the
+  species models gives the most deer with zero false positives.
+- **Where deer are lost:** with logistic calibration, of the 45 deer confidently
+  called "other", 80% are night photos and 84% have no detection; the detector
+  misses the deer, and the photo looks empty.
+- **Precision is counted per trigger for the bound.** The photos of a trigger
+  share one decision, so errors come in groups of about 3 and the photos are
+  not independent. 149 correct deer triggers and none wrong bound the true
+  precision at 97.5% with 95% confidence (a photo-level count would claim
+  99.1%, which overstates it). Showing >= 99% with 95% confidence needs about
+  300 correct deer triggers with none wrong.
 - The deer-only whole-frame model trained unstably (validation recall at 99%
   precision peaked at epoch 5, then fell); its checkpoint is the epoch-5 one.
   The crop model trained smoothly. One seed each.
-- The 99% precision is checked on 447 test deer calls; 0 false positives there
-  bounds the true rate at about 0.9% with 95% confidence. More data would be
-  needed to confirm it far beyond 99%.
 
 ```bash
 .venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode crop --epochs 10
 .venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode full --epochs 10
 .venv-pre/Scripts/python pretrained/deer_vs_other.py --name deer_plus_species \
     --full deer_full_s42_224_e10 full_s42_288_e15 full_s43_288_e15 \
-    --crop deer_crop_s42_224_e10 crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+    --crop deer_crop_s42_224_e10 crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs     --calibration platt    # or beta, isotonic, context; default auto = best on validation
 ```
 
 Outputs in `results/deer/`: `summary_*.csv` (val, test, test by day/night),

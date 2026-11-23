@@ -7343,9 +7343,9 @@ image_id,capture_id,label,true,is_night,md_conf,p_deer_raw,p_deer,decision,corre
 8887751_0,8887751,ELK,other,True,0.815,0.0459,0.006,other,yes
 8887751_1,8887751,ELK,other,True,0.906,0.0459,0.006,other,yes
 8887751_2,8887751,ELK,other,True,0.915,0.0459,0.006,other,yes
-8887888_0,8887888,DEER,deer,True,0.689,0.8383,0.9522,deer,yes
-8887888_1,8887888,DEER,deer,True,0.95,0.8383,0.9522,deer,yes
-8887888_2,8887888,DEER,deer,True,0.782,0.8383,0.9522,deer,yes
+8887888_0,8887888,DEER,deer,True,0.689,0.8383,0.9522,review,
+8887888_1,8887888,DEER,deer,True,0.95,0.8383,0.9522,review,
+8887888_2,8887888,DEER,deer,True,0.782,0.8383,0.9522,review,
 8887923_0,8887923,ELK,other,False,0.92,0.0479,0.0064,other,yes
 8887923_1,8887923,ELK,other,False,0.755,0.0479,0.0064,other,yes
 8887923_2,8887923,ELK,other,False,0.851,0.0479,0.0064,other,yes
