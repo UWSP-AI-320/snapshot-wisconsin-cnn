@@ -1,0 +1,23 @@
+{
+  "dataset": "ena24",
+  "source": "https://lila.science/datasets/ena24detection",
+  "license": "CDLA-Permissive-1.0",
+  "map": {
+    "White_Tailed_Deer": "DEER",
+    "Eastern Chipmunk": "SQUIRRELSANDCHIPMUNKS",
+    "Eastern Gray Squirrel": "SQUIRRELSANDCHIPMUNKS",
+    "Eastern Fox Squirrel": "SQUIRRELSANDCHIPMUNKS",
+    "Northern Raccoon": "RACCOON",
+    "Wild Turkey": "TURKEY",
+    "Eastern Cottontail": "COTTONTAIL",
+    "Coyote": "COYOTE",
+    "American Black Bear": "BEAR",
+    "Red Fox": "FOXRED",
+    "Virginia Opossum": "OPOSSUM",
+    "Grey Fox": "FOXGRAY",
+    "Bobcat": "BOBCAT"
+  },
+  "dropped": ["American Crow", "Human", "Dog", "Chicken", "Domestic Cat", "Horse",
+              "Striped Skunk", "Vehicle", "Woodchuck", "Bird"],
+  "missing_project_classes": ["ELK", "SNOWSHOEHARE", "PORCUPINE", "blank"]
+}
