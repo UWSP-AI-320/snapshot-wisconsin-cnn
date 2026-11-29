@@ -1,5 +1,5 @@
 split,subset,photos,coverage,accepted_accuracy,auto_deer,deer_precision,deer_precision_low95,deer_triggers,deer_triggers_wrong,deer_precision_low95_triggers,deer_recall_auto,deer_to_review,deer_missed_as_other,other_wrongly_deer,review,calibration,detector_thr,blend_w,deer_cutoff,full_runs,crop_runs
-val,all,7704,0.8882,0.9917,486,0.9938,0.9820,162,1,0.9659,0.6440,213,54,3,861,platt,0.0500,1.0000,0.9509,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
-test,all,7704,0.8672,0.9933,441,1.0000,0.9914,147,0,0.9745,0.5857,267,45,0,1023,platt,0.0500,1.0000,0.9509,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
-test,day,2865,0.8419,0.9975,183,1.0000,0.9794,61,0,0.9408,0.6224,105,6,0,453,platt,0.0500,1.0000,0.9509,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
-test,night,4839,0.8822,0.9909,258,1.0000,0.9853,86,0,0.9572,0.5621,162,39,0,570,platt,0.0500,1.0000,0.9509,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+val,all,7704,0.9591,0.9903,579,0.9948,0.9849,193,1,0.9712,0.7680,105,69,3,315,isotonic,0.0500,0.7500,0.9615,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,all,7704,0.9404,0.9930,531,1.0000,0.9928,177,0,0.9788,0.7052,171,51,0,459,isotonic,0.0500,0.7500,0.9615,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,day,2865,0.9372,0.9966,228,1.0000,0.9834,76,0,0.9519,0.7755,57,9,0,180,isotonic,0.0500,0.7500,0.9615,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+test,night,4839,0.9423,0.9908,303,1.0000,0.9875,101,0,0.9634,0.6601,114,42,0,279,isotonic,0.0500,0.7500,0.9615,full_s42_288_e15 full_s43_288_e15,crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs

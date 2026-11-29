@@ -162,14 +162,19 @@ and cutoff are all chosen on validation, scored on out-of-fold calibrated values
 (5 folds of validation captures) so the calibrator is never scored on the photos
 it was fitted on.
 
-Grouped test split (7,704 photos, 753 deer, logistic calibration):
+Grouped test split (7,704 photos, 753 deer), isotonic calibration:
 
-| Models | Deer calls (triggers) | False positives (triggers) | Deer precision | 95% lower bound, per trigger | Deer auto-labelled | Deer called "other" | Photos to review |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Species models, 95% rule only, no detection rule (first try) | 408 | 9 (3) | 97.8% | n/a | 53.0% | 39 | 855 |
-| Species models (rounds 1 and 3) | 441 (147) | 0 | 100% | 97.5% | 58.6% | 45 | 1,023 |
-| Deer-only models (`--task deer`) | 453 (151) | 3 (1) | 99.3% | 96.3% | 59.8% | 102 | 624 |
-| **Deer-only + species models** | **447 (149)** | **0** | **100%** | **97.5%** | **59.4%** | **45** | **771** |
+| Models | Val deer auto-labelled (out-of-fold) | Test deer calls (triggers) | Test false positives (triggers) | Test precision | 95% lower bound, per trigger | Test deer auto-labelled | Deer called "other" | Photos to review |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Species models (rounds 1 and 3)** | **76.8%** | **531 (177)** | **0** | **100%** | **97.9%** | **70.5%** | **51** | **459** |
+| Deer-only models (`--task deer`) | 63.2% | 378 (126) | 0 | 100% | 97.0% | 50.2% | 66 | 1,236 |
+| Deer-only + species models | 75.2% | 522 (174) | 3 (1) | 99.4% | 96.8% | 68.9% | 39 | 954 |
+
+**The recommended setup is the species models with isotonic calibration**: best
+on validation, and on test it auto-labels 70.5% of deer photos with no false
+positives and sends 459 photos (6%) to review. It was picked on validation
+before looking at test. (The first attempt, logistic calibration with the 95%
+rule only and no detection rule, made 9 false positives in 3 triggers.)
 
 **Calibration method** (deer-only + species models; `--calibration`):
 
@@ -180,38 +185,42 @@ Grouped test split (7,704 photos, 753 deer, logistic calibration):
 | beta | 72.0% | 492 (164) | 3 (1) | 99.4% | 96.6% | 64.9% | 672 |
 | isotonic | 75.2% | 522 (174) | 3 (1) | 99.4% | 96.8% | 68.9% | 954 |
 
+With logistic calibration, the species models auto-labelled 58.6% of test deer
+and the deer-only + species models 59.4%.
+
 - **The detection rule removes the false positives.** Without it, all 9 false
   positives were 3 empty night triggers (2 blank, 1 labelled raccoon) where the
   detector found nothing and the whole-frame model alone guessed deer.
-- **Logistic calibration is too cautious at the top.** On test, photos it puts
-  at 0.80-0.95 are 95% deer, yet they go to review. Beta and isotonic
-  calibration bend the top of the scale and auto-label 65-69% of deer instead
-  of 59%, at the cost of one wrong trigger: an elk at the far left edge of a
-  daytime frame, only its head visible, that is hard to tell from a deer by
-  eye. Isotonic sends more photos to review because it also widens the
-  uncertain middle. Adding night and detector confidence to the calibration
-  (`context`) shrinks review but does not add deer.
-- **Deer-only training adds recall.** Combining the deer-only models with the
-  species models gives the most deer with zero false positives.
-- **Where deer are lost:** with logistic calibration, of the 45 deer confidently
-  called "other", 80% are night photos and 84% have no detection; the detector
-  misses the deer, and the photo looks empty.
+- **Logistic calibration is too cautious at the top.** On test, photos it put
+  at 0.80-0.95 were 95% deer, yet they went to review. Isotonic calibration
+  (any increasing step function) fixes the top of the scale; it adds 10-12
+  points of deer recall.
+- **The deer-only models stop helping once calibration is fixed.** With
+  isotonic calibration they do worse than the species models on validation
+  and test, and combining them adds one false positive on test: an elk at the
+  far left edge of a daytime frame, only its head visible.
+- **Where deer are lost** (recommended setup): of the 51 deer confidently called
+  "other", 82% are night photos and 82% have no detection; the detector misses
+  the deer, and the photo looks empty. 37% of the photos sent to review are deer.
 - **Precision is counted per trigger for the bound.** The photos of a trigger
   share one decision, so errors come in groups of about 3 and the photos are
   not independent. 149 correct deer triggers and none wrong bound the true
   precision at 97.5% with 95% confidence (a photo-level count would claim
-  99.1%, which overstates it). Showing >= 99% with 95% confidence needs about
+  99.1%, which overstates it); for the recommended setup, 177 and none wrong
+  bound it at 97.9%. Showing >= 99% with 95% confidence needs about
   300 correct deer triggers with none wrong.
 - The deer-only whole-frame model trained unstably (validation recall at 99%
   precision peaked at epoch 5, then fell); its checkpoint is the epoch-5 one.
   The crop model trained smoothly. One seed each.
 
 ```bash
+# recommended: species models, isotonic calibration
+.venv-pre/Scripts/python pretrained/deer_vs_other.py --name species_models --calibration isotonic     --full full_s42_288_e15 full_s43_288_e15     --crop crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+# deer-only models, for comparison
 .venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode crop --epochs 10
 .venv-pre/Scripts/python pretrained/train_classifier.py --task deer --mode full --epochs 10
-.venv-pre/Scripts/python pretrained/deer_vs_other.py --name deer_plus_species \
-    --full deer_full_s42_224_e10 full_s42_288_e15 full_s43_288_e15 \
-    --crop deer_crop_s42_224_e10 crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs     --calibration platt    # or beta, isotonic, context; default auto = best on validation
+.venv-pre/Scripts/python pretrained/deer_vs_other.py --name deer_plus_species --calibration isotonic     --full deer_full_s42_224_e10 full_s42_288_e15 full_s43_288_e15     --crop deer_crop_s42_224_e10 crop_s42_224_e15 crop_s43_224_e15 sn_s42_320_e8 speciesnet_zs
+# other calibrations: --calibration platt | beta | context, --name deer_plus_species_<method>
 ```
 
 Outputs in `results/deer/`: `summary_*.csv` (val, test, test by day/night),
