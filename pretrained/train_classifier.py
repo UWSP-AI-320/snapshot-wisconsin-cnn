@@ -16,6 +16,14 @@ box) to pretrained/outputs/probs_{tag}.npz for evaluate.py.
 
 The tag defaults to {mode}_s{seed}_{size}_e{epochs}, e.g. full_s42_288_e15.
 
+--task deer trains a 2-class model instead: deer vs. everything else
+(probabilities: column 0 = other, column 1 = deer). In crop mode the
+training frames then also include blank frames where the detector fired
+(conf >= 0.2), as "other", so the crop model learns to reject false alarms.
+The tag gets a "deer_" prefix. The kept checkpoint is the one with the highest
+validation deer recall at >= 99% precision (false positives are the costly
+error), not the highest macro-F1.
+
 Usage: python pretrained/train_classifier.py --mode full [--size 288] [--epochs 15] [--seed 43]
        python pretrained/train_classifier.py --mode crop --max-batches 5   # smoke test
 """
@@ -41,6 +49,16 @@ from src.utils import set_seed
 MODEL = "convnext_tiny.in12k_ft_in1k"
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 TRAIN_CONF = 0.2
+DEER_PRECISION = 0.99  # deer task: false positives must stay at or below 1%
+
+
+def recall_at_precision(y, p, target):
+    """Highest recall of class 1 over thresholds on p where precision >= target (0 if none)."""
+    order = np.argsort(-p)
+    tp = np.cumsum(y[order] == 1)
+    prec = tp / np.arange(1, len(y) + 1)
+    ok = prec >= target
+    return float(tp[ok].max() / max((y == 1).sum(), 1)) if ok.any() else 0.0
 
 
 class FrameDataset(Dataset):
@@ -92,7 +110,7 @@ def predict_probs(model, loader, device, blank_idx, mode, max_batches=None, flip
             x = x.flip(-1)
         with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
             logits = model(x).float()
-        if mode == "crop":
+        if mode == "crop" and blank_idx is not None:
             logits[:, blank_idx] = -torch.inf
         out.append(torch.softmax(logits, 1).cpu())
     return torch.cat(out).numpy()
@@ -108,19 +126,24 @@ def main() -> None:
     p.add_argument("--source", default=str(DEFAULT_SOURCE))
     p.add_argument("--size", type=int, default=224, help="input size in pixels")
     p.add_argument("--tag", default=None, help="name for outputs (default from the settings)")
+    p.add_argument("--task", choices=["species", "deer"], default="species",
+                   help="species: 15 classes; deer: deer vs. other")
     p.add_argument("--max-batches", type=int, default=None, help="smoke test only")
     args = p.parse_args()
-    tag = args.tag or f"{args.mode}_s{args.seed}_{args.size}_e{args.epochs}"
+    deer = args.task == "deer"
+    tag = args.tag or f"{'deer_' if deer else ''}{args.mode}_s{args.seed}_{args.size}_e{args.epochs}"
 
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    classes = load_class_names()
-    blank_idx = classes.index(BLANK)
+    classes = ["other", "deer"] if deer else load_class_names()
+    blank_idx = None if deer else classes.index(BLANK)
 
     df = load_index()
+    if deer:
+        df["class_idx"] = (df["label"] == "DEER").astype(int)
     if args.mode == "crop":
         df = df.merge(pd.read_csv(BOXES, dtype={"image_id": str}), on="image_id")
-        fit = df[(df.md_conf >= TRAIN_CONF) & (df.label != BLANK)]
+        fit = df[df.md_conf >= TRAIN_CONF] if deer else df[(df.md_conf >= TRAIN_CONF) & (df.label != BLANK)]
     else:
         fit = df
     train_df, val_df = fit[fit.split == "train"], fit[fit.split == "val"]
@@ -173,13 +196,19 @@ def main() -> None:
         history.append({"epoch": epoch, "train_loss": float(np.mean(losses)), "val_macro_f1": f1,
                         "val_accuracy": metrics.accuracy(yv, probs.argmax(1)),
                         "epoch_sec": round(time.time() - t0, 1)})
-        improved = f1 > best_f1
+        # deer task: keep the checkpoint that catches the most deer at >= 99% precision
+        sel = f1
+        if deer:
+            sel = recall_at_precision(yv, probs[:, 1], DEER_PRECISION)
+            history[-1]["val_deer_recall_at_p99"] = sel
+        improved = sel > best_f1
         if improved:
-            best_f1 = f1
+            best_f1 = sel
             torch.save(model.state_dict(), ckpt_dir / "best.pt")
+        extra = f" | val deer recall @99% precision {sel:.4f}" if deer else ""
         print(f"epoch {epoch:2d} | train loss {history[-1]['train_loss']:.4f} | "
-              f"val macro-F1 {f1:.4f}{' *' if improved else ''} | {history[-1]['epoch_sec']:.0f}s",
-              flush=True)
+              f"val macro-F1 {f1:.4f}{extra}{' *' if improved else ''} | "
+              f"{history[-1]['epoch_sec']:.0f}s", flush=True)
 
     if smoke:
         print("smoke run done (no probabilities written)")
