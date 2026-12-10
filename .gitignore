@@ -230,6 +230,8 @@ data/
 checkpoints/
 results/smoke/
 .venv-*/
+pretrained/outputs/
+figures/pretrained/label_check_*.png
 
 # Office lock files
 ~$*
