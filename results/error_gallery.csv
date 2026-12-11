@@ -1,0 +1,22 @@
+student,confusion_rank,confusion_count,image_id,capture_id,row,label,pred_label,top1_prob,top2_label,top2_prob,is_night,reason
+alan,1,95,5030852_1,5030852,27414,COYOTE,DEER,0.9829,COYOTE,0.0143,True,Coyote only half in the frame at the left edge. fog and infrared glare hide its shape.
+alan,2,94,2048242_0,2048242,774,DEER,COYOTE,0.8650,DEER,0.0990,True,Motion blur at night. the blurred body and the eye shine look like a coyote.
+alan,3,90,8173598_1,8173598,43680,SNOWSHOEHARE,COTTONTAIL,0.9075,OPOSSUM,0.0647,True,Small hare far from the camera. at 128 px a hare and a cottontail look the same.
+alan,4,86,8331894_2,8331894,29038,COYOTE,COTTONTAIL,0.9603,SNOWSHOEHARE,0.0266,True,No animal in this frame. the coyote label comes from another frame of the capture.
+alan,5,67,8900640_1,8900640,4770,DEER,SQUIRRELSANDCHIPMUNKS,0.9607,DEER,0.0267,False,Only a thin part of the deer shows at the right edge. the model reads the forest floor.
+alan,6,67,3856281_1,3856281,10594,RACCOON,COTTONTAIL,0.9958,DEER,0.0017,False,Raccoon is a few pixels in tall grass. the green grass is typical of cottontail photos.
+alan,7,63,3041216_1,3041216,39357,blank,SQUIRRELSANDCHIPMUNKS,0.9128,TURKEY,0.0565,False,Empty frame. leaf litter and logs are typical of squirrel photos (background bias).
+dean,1,95,4963022_2,4963022,26869,COYOTE,DEER,0.9756,ELK,0.0146,True,"Clear coyote, but the infrared flash makes the coat pale like a deer at night."
+dean,2,94,4978389_2,4978389,2552,DEER,COYOTE,0.8089,DEER,0.1442,True,Close deer is overexposed and blurred by the flash. the far deer is small and thin.
+dean,3,90,8326067_0,8326067,43688,SNOWSHOEHARE,COTTONTAIL,0.7902,SNOWSHOEHARE,0.1748,True,No animal in this frame. the hare label comes from another frame of the capture.
+dean,4,86,8330427_1,8330427,28875,COYOTE,COTTONTAIL,0.9494,OPOSSUM,0.0227,True,No animal in this frame. the coyote label comes from another frame of the capture.
+dean,5,67,6971481_2,6971481,3671,DEER,SQUIRRELSANDCHIPMUNKS,0.8828,DEER,0.0540,False,No deer in this frame. snowy woods without an animal give a background guess.
+dean,6,67,4970900_1,4970900,12574,RACCOON,COTTONTAIL,0.8332,COYOTE,0.0729,True,Raccoon is close to the camera and overexposed. the white shape has no clear rings.
+dean,7,63,2017119_1,2017119,35406,blank,SQUIRRELSANDCHIPMUNKS,0.8928,DEER,0.0390,False,Empty frame in dense forest. the model guesses the class that is common in this habitat.
+jordan,1,95,8888382_2,8888382,29755,COYOTE,DEER,0.9578,COYOTE,0.0376,True,Fast motion blurs the coyote. only the eye shine and a long body are visible.
+jordan,2,94,2013299_0,2013299,114,DEER,COYOTE,0.7347,BOBCAT,0.1891,True,Small young deer far away at night. at 128 px its thin legs look like a coyote.
+jordan,3,90,8885512_1,8885512,43968,SNOWSHOEHARE,COTTONTAIL,0.7895,SNOWSHOEHARE,0.1782,True,Dark hare in summer coat in shadow. hare and cottontail have the same shape at 128 px.
+jordan,4,86,8335308_1,8335308,29442,COYOTE,COTTONTAIL,0.9405,BOBCAT,0.0183,True,No animal in this frame. the coyote label comes from another frame of the capture.
+jordan,5,67,3873985_0,3873985,1641,DEER,SQUIRRELSANDCHIPMUNKS,0.8570,DEER,0.0822,False,Only the deer's ear and part of the head show at the right edge of the frame.
+jordan,6,67,8335515_1,8335515,14814,RACCOON,COTTONTAIL,0.8121,OPOSSUM,0.0628,True,No raccoon is visible in this frame. the label comes from another frame of the capture.
+jordan,7,63,2032223_0,2032223,35876,blank,SQUIRRELSANDCHIPMUNKS,0.8808,DEER,0.0388,False,Empty frame. leaf litter in a hardwood forest is typical of squirrel photos.

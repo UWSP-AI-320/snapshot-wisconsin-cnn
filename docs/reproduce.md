@@ -72,6 +72,8 @@ Then build every table and figure from the saved predictions, with no retraining
 ```powershell
 python scripts/evaluate.py           # results/summary.csv, rq2.csv, per_class.csv, confusion/
 python scripts/generate_figures.py   # figures/fig1..fig5, tables, error gallery
+python scripts/make_error_gallery.py # figures/error_gallery/gallery.png, results/error_gallery.csv
+                                     # (add --images-root <folder with LABEL/image_id.jpeg> if data/processed is missing)
 ```
 
 `scripts/rescore_test.py` rewrites the prediction files from saved
