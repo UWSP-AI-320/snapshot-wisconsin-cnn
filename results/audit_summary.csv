@@ -1,0 +1,8 @@
+metric,value
+photos_audited,230.0000
+photos_unknown,41.0000
+disagreement_rate,0.4339
+shared_photos_with_all_raters,30.0000
+fleiss_kappa_shared,0.3737
+b0_macro_f1_volunteer_labels,0.6181
+b0_macro_f1_team_labels,0.4138
