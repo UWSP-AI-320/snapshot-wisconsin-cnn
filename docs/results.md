@@ -172,9 +172,22 @@ Grouped test split, 7,704 photos, 753 deer:
 
 | Models                           | Deer calls (triggers) | False positives | Precision (95% lower bound, per trigger) | Deer auto-labelled | Photos to review |
 | -------------------------------- | --------------------- | --------------- | ---------------------------------------- | ------------------ | ---------------- |
-| **Species models (recommended)** | 531 (177)             | 0               | 100% (97.9%)                             | 70.5%              | 459              |
-| Deer-only models                 | 378 (126)             | 0               | 100% (97.0%)                             | 50.2%              | 1,236            |
+| Species models                   | 531 (177)             | 0               | 100% (97.9%)                             | 70.5%              | 459              |
+| **Deer-only models (locked)**    | 378 (126)             | 0               | 100% (97.0%)                             | 50.2%              | 1,236            |
 | Deer-only + species models       | 522 (174)             | 3 (1 trigger)   | 99.4% (96.8%)                            | 68.9%              | 954              |
+
+**Locked deer pipeline.** The deer-only setup is the official, locked deer
+pipeline: MegaDetector v5a, two binary ConvNeXt-Tiny models
+(`deer_full_s42_224_e10` on the whole frame, `deer_crop_s42_224_e10` on the
+detector's box, blended 50/50 when the detector finds an animal at 0.5 or above),
+isotonic calibration from `pretrained/outputs/ena24/deer/locked/deer_models.pkl`,
+and the decision rule: deer if calibrated P(deer) >= 0.9524 and an animal was
+detected, other if <= 0.05, otherwise review. It made no false deer calls on
+the test split, and none on the 368-photo verified subset of the new dataset
+(65 of 100 deer auto-labelled, 33 more sent to review). The species-model
+setups catch more deer but need four more models, including SpeciesNet. The
+Deer Finder desktop app runs this locked setup, and its calls match the stored
+pipeline on all 368 subset photos.
 
 On ENA24, with the locked calibrators and the 3,468 photos of species the
 model never saw (dogs, cats, crows and others) added, deer precision was 97.5%

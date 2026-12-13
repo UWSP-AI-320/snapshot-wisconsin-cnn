@@ -34,6 +34,11 @@ throughout, because it gives rare species the same weight as deer.
 - **Transfer.** The locked pretrained ensemble lost nothing on a dataset from
   another region. At full resolution it went up, which points to the 329 px
   source images as the ceiling at home.
+- **Deer against other.** The locked deer pipeline is the deer-only setup
+  (MegaDetector plus two binary ConvNeXt deer models, isotonic calibration,
+  0.95 cutoff). It made no false deer calls on the test split and auto-labelled
+  50% of deer photos. Details in
+  [docs/results.md](docs/results.md#4-deer-against-other-dnr-requirement).
 
 The full numbers are in [docs/results.md](docs/results.md).
 
