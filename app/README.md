@@ -3,6 +3,17 @@
 A Windows app that runs the **deer + species model** on a folder of camera-trap photos
 and copies the photos it identifies as deer into an output folder.
 
+## Purpose
+
+Deer Finder is a demonstration application. It is meant to prove the results of
+our research and let other people replicate them.
+
+The key result to replicate is that the model **works on datasets it has never
+seen**. We encourage you to test that yourself, on camera-trap datasets of your
+own choosing. To have the app score itself, sort your photos into folders named
+by label, with the deer photos in a folder named `deer`; it then
+checks its deer calls against the folder names as it runs.
+
 ## Using it
 
 1. Start `DeerFinder.exe` (in `app\dist\DeerFinder\`). Loading the models takes
