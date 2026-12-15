@@ -68,7 +68,11 @@ photos are in *unsure*. On the full new set (2,501 photos) this setup made
 
 ## Building the .exe
 
-From the repo root, with the `.venv-pre` environment (plus `pyinstaller`):
+Starting without the trained models? Follow
+[BUILD_FROM_SCRATCH.md](BUILD_FROM_SCRATCH.md), which goes from downloading the
+training photos to the finished exe.
+
+With the trained models already in place, from the repo root, with the `.venv-pre` environment (plus `pyinstaller`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File app\build_exe.ps1
